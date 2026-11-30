@@ -147,7 +147,7 @@ STATIC_LASTMOD = {
 # "kk_consent"). Change it (e.g. "2026-11-02.1") whenever the banner text,
 # the purposes or the list of tools covered changes materially: every
 # visitor whose record has a different version is asked again.
-CONSENT_VERSION = "2026-10-11.1"
+CONSENT_VERSION = "2026-11-30.1"   # Release 10.5: Google signals added to the Privacy Notice (adviser: ask again)
 # CONSENT_MAX_AGE_DAYS: a stored choice older than this is ignored and the
 # banner is shown again. 365 is a common choice, NOT a legal requirement --
 # ADVISER DECISION (some regulators suggest re-asking sooner, e.g. after
@@ -5270,3 +5270,17 @@ for _src, _targets in RELATED_GUIDES.items():
 for _tool, _lst in GUIDES_BY_TOOL.items():
     _sl = [g["slug"] for g in _lst]
     assert len(_sl) == len(set(_sl)), _tool
+
+
+# =============================================================================
+# Release 10.5 (30 Nov 2026, adviser-approved): Privacy Notice section 7 gains the
+# "Google signals" paragraph and section 16 a "Google Signals data" retention row;
+# CONSENT_VERSION above was bumped so every Consent-Controlled visitor with an
+# older saved choice is asked again before Google signals is switched on.
+# >>> OWNER: set this to the ACTUAL deploy day (YYYY-MM-DD) if not 30 Nov. <<<
+# It drives the Privacy Notice "Last updated" line and its sitemap <lastmod> only.
+# (R10_DATE_TEXT keeps the Release 10 day: it was assigned above.)
+RELEASE10_5_DATE = "2026-11-30"
+PRIVACY_UPDATED_TEXT = (f"{int(RELEASE10_5_DATE[8:10])} {_MONTHS[int(RELEASE10_5_DATE[5:7]) - 1]} "
+                        f"{RELEASE10_5_DATE[:4]}")
+STATIC_LASTMOD["privacy"] = RELEASE10_5_DATE

@@ -207,7 +207,7 @@ def test_r7_92_guide_not_added_to_other_tool_pages():
 # ---- Release date ------------------------------------------------------------
 def test_release_date_consistent(client):
     from datetime import date
-    d = date.fromisoformat(config.RELEASE10_DATE)  # R10: the notice changed again
+    d = date.fromisoformat(config.RELEASE10_5_DATE)  # R10.5: the notice changed again (Google signals)
     privacy = _visible(_get(client, "/privacy"))
     assert f"Last updated: {d.day} {d.strftime('%B %Y')}" in privacy
 
@@ -217,7 +217,7 @@ def test_r7_93_privacy_sitemap_lastmod_matches_notice(client):
     from datetime import date
     sm = _get(client, "/sitemap.xml")
     m = re.search(r"<loc>[^<]*/privacy</loc><lastmod>([0-9-]+)</lastmod>", sm)
-    assert m and m.group(1) == config.RELEASE10_DATE  # R10
+    assert m and m.group(1) == config.RELEASE10_5_DATE  # R10.5
     d = date.fromisoformat(m.group(1))
     assert f"Last updated: {d.day} {d.strftime('%B %Y')}" in _visible(_get(client, "/privacy"))
 
