@@ -939,7 +939,7 @@ GUIDES = [
     {
         "slug": "docx-vs-doc",
         # Release 7, R7-78: official sources (each URL checked 13 Nov 2026).
-        "sources": [('Microsoft Support: Open XML Formats and file name extensions', 'https://support.microsoft.com/en-us/office/open-xml-formats-and-file-name-extensions-5200d93c-3449-4380-8e11-31ef14555b18')],
+        "sources": [('Microsoft Support: Open XML Formats and file name extensions', 'https://support.microsoft.com/en-us/office/vba/open-xml-formats-and-file-name-extensions')],
         # 19 Oct 2026: title, SEO title, meta description and opening rewritten
         # "DOC vs DOCX" first and answer-first (SEO report 19 Oct 2026); new
         # "How to convert DOC to DOCX (and back)" section; DOC to DOCX tool
@@ -2444,7 +2444,7 @@ GUIDES = [
     {
         "slug": "xls-vs-xlsx",
         # Release 7, R7-78: official sources (each URL checked 13 Nov 2026).
-        "sources": [('Microsoft Support: Use Excel with earlier versions of Excel', 'https://support.microsoft.com/en-us/office/use-excel-with-earlier-versions-of-excel-2fd9ffcb-6fce-485b-85af-fecfd651a5ac'), ('Microsoft Support: Open XML Formats and file name extensions', 'https://support.microsoft.com/en-us/office/open-xml-formats-and-file-name-extensions-5200d93c-3449-4380-8e11-31ef14555b18')],
+        "sources": [('Microsoft Support: Use Excel with earlier versions of Excel', 'https://support.microsoft.com/en-us/office/use-excel-with-earlier-versions-of-excel-2fd9ffcb-6fce-485b-85af-fecfd651a5ac'), ('Microsoft Support: Open XML Formats and file name extensions', 'https://support.microsoft.com/en-us/office/vba/open-xml-formats-and-file-name-extensions')],
         # 24 Oct 2026 (AI-visibility plan, Google step 5): mirrors the DOC vs
         # DOCX guide, the site's largest source of search impressions. Facts:
         # Microsoft support "Use Excel with earlier versions of Excel" (row and
@@ -2549,7 +2549,7 @@ GUIDES = [
     {
         "slug": "ppt-vs-pptx",
         # Release 7, R7-78: official sources (each URL checked 13 Nov 2026).
-        "sources": [('Library of Congress: PowerPoint 97-2003 Binary File Format (.ppt)', 'https://www.loc.gov/preservation/digital/formats/fdd/fdd000511.shtml'), ('Microsoft Support: Open XML Formats and file name extensions', 'https://support.microsoft.com/en-us/office/open-xml-formats-and-file-name-extensions-5200d93c-3449-4380-8e11-31ef14555b18')],
+        "sources": [('Library of Congress: PowerPoint 97-2003 Binary File Format (.ppt)', 'https://www.loc.gov/preservation/digital/formats/fdd/fdd000511.shtml'), ('Microsoft Support: Open XML Formats and file name extensions', 'https://support.microsoft.com/en-us/office/vba/open-xml-formats-and-file-name-extensions')],
         # 24 Oct 2026 (AI-visibility plan, Google step 5). Facts: Library of
         # Congress format description fdd000511 (PPTX the default from
         # PowerPoint 2007; ISO/IEC 29500) and Microsoft "Open XML Formats and
@@ -3615,7 +3615,7 @@ _W3C_PNG = ("W3C: Portable Network Graphics (PNG) Specification", "https://www.w
 _PDFA_ISO = ("PDF Association: ISO 32000-2 (PDF 2.0)", "https://pdfa.org/resource/iso-32000-2/")
 _GOOGLE_WEBP = ("Google for Developers: WebP, an image format for the Web", "https://developers.google.com/speed/webp")
 _MS_OPENXML = ("Microsoft Support: Open XML Formats and file name extensions",
-               "https://support.microsoft.com/en-us/office/open-xml-formats-and-file-name-extensions-5200d93c-3449-4380-8e11-31ef14555b18")
+               "https://support.microsoft.com/en-us/office/vba/open-xml-formats-and-file-name-extensions")
 
 R8_NEW_GUIDES = [
     {
