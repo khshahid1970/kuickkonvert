@@ -44,6 +44,7 @@ from config import (
     RELATED_GUIDES, HOME_LASTMOD, TOOLS_LASTMOD, RELEASE5_DATE, GUIDES_LINKS_LASTMOD, GUIDES_MARKUP_LASTMOD, STATIC_LASTMOD,
     RELEASE_DATE_TEXT, TERMS_UPDATED_TEXT, CONSENT_VERSION, CONSENT_MAX_AGE_DAYS, CONSENT_MODE_TYPE,
     ADS_DATA_REDACTION, LAUNCHNEST_CONSENT_REGIONS, UPLOAD_NOTES,
+    R11_DATE, R11_DATE_TEXT, R11_OG_IMAGES, R11_OG_DEFAULT_ALT, R11_GUIDE_SHOTS, R11_HOW_WE_TEST_SHOT,
 )
 from converters.utils import job_workspace, safe_name, change_ext, sweep_stale_temp
 from converters.isolate import run_isolated, JobFailed, TOO_LARGE_MESSAGE, IMAGE_TOO_LARGE_MESSAGE
@@ -374,6 +375,58 @@ def _set_security_headers(response):
     return response
 
 
+# --- Release 11, item 32 (B6a): ETag on HTML pages ------------------------
+# Google's crawlers support ETag and Last-Modified for caching; a repeat
+# request with If-None-Match gets "304 Not Modified" and no body. Rules agreed
+# on 15 Dec 2026:
+#  * GET/HEAD page responses (text/html, status 200) only -- never /convert,
+#    uploads, downloads or static files (those keep their own caching);
+#  * the ETag is NOT a hash of the body (each page carries a fresh CSP nonce),
+#    but of the release (Render's RENDER_GIT_COMMIT plus the templates, app.py
+#    and config.py as deployed), the URL, and the two request facts that change
+#    a page (consent region, Global Privacy Control), so it changes on every
+#    deploy and never serves a stale page;
+#  * no Last-Modified: some pages change without a date change (head-only
+#    changes), so a date would allow a stale 304. ETag alone is enough.
+# Rollback: delete this after_request function.
+def _r11_release_fingerprint():
+    h = hashlib.sha256(os.environ.get("RENDER_GIT_COMMIT", "").encode())
+    here = os.path.dirname(os.path.abspath(__file__))
+    paths = [os.path.join(here, "app.py"), os.path.join(here, "config.py")]
+    tdir = os.path.join(here, "templates")
+    paths += sorted(os.path.join(tdir, f) for f in os.listdir(tdir))
+    for p in paths:
+        try:
+            with open(p, "rb") as fh:
+                h.update(p.encode() + b"\0" + fh.read())
+        except OSError:
+            pass
+    return h.hexdigest()
+
+
+_R11_RELEASE_FINGERPRINT = _r11_release_fingerprint()
+
+
+@app.after_request
+def _r11_html_etag(response):
+    if (request.method not in ("GET", "HEAD") or response.status_code != 200
+            or response.mimetype != "text/html" or response.direct_passthrough
+            or request.endpoint in (None, "static", "convert")):
+        return response
+    country = (request.headers.get("CF-IPCountry") or "").upper()
+    region = "c" if (country in _CONSENT_REGIONS or country in _UNKNOWN_COUNTRY) else "n"
+    gpc = "g" if (request.headers.get("Sec-GPC") or "").strip() == "1" else "-"
+    tag = hashlib.sha256(
+        f"{_R11_RELEASE_FINGERPRINT}|{request.full_path}|{region}{gpc}".encode()).hexdigest()[:32]
+    response.set_etag(tag)
+    # contains_weak: a proxy (e.g. Cloudflare) may hand the tag back as W/"...".
+    if request.if_none_match and request.if_none_match.contains_weak(tag):
+        response.status_code = 304
+        response.set_data(b"")
+        response.headers.pop("Content-Length", None)
+    return response
+
+
 # --- Consent / CMP region detection (added 10 Oct 2026) --------------------
 # PMax targets the EEA/UK/CH, so visitors from those countries are shown a
 # consent banner before any ad/analytics cookies load -- and before the
@@ -555,7 +608,8 @@ def obfuscated_mailto(email, label=None):
 _TOOL_LINK_RE = re.compile(r"\[\[((?:page:|guide:)?[a-z0-9-]+)\|([^\]|]+)\]\]")
 # Release 7, R7-79: [[page:privacy|text]] links to a site page. Whitelist only,
 # so an unknown name still falls back to plain text.
-_PAGE_LINKS = {"page:privacy": "privacy", "page:terms": "terms", "page:about": "about"}
+_PAGE_LINKS = {"page:privacy": "privacy", "page:terms": "terms", "page:about": "about",
+               "page:how-we-test": "how_we_test"}
 
 
 @app.template_filter("tool_links")
@@ -602,7 +656,22 @@ def inject_site_url():
             "release10_date": RELEASE10_DATE, "r10_published_tests": R10_PUBLISHED_TESTS,
             "r10_guide_picker": R10_GUIDE_PICKER, "guides_by_slug": GUIDES_BY_SLUG,
             "r10_software": R10_SOFTWARE, "r10_sameas_add": R10_SAMEAS_ADD,
-            "tool_count": len(TOOLS)}
+            "tool_count": len(TOOLS),
+            # Release 11: the date shown on pages whose content changed in R11
+            # (home, /tools, /guides, /about and the tool pages).
+            "r11_date": R11_DATE, "r11_date_text": R11_DATE_TEXT}
+
+
+@app.context_processor
+def inject_share_image():
+    """Release 11, items 3 and 5 (G1, F2): the share image (og:image /
+    twitter:image) and its alt text. Nine pages have their own image
+    (R11_OG_IMAGES in config.py); every other page uses static/img/og-image.png."""
+    path = request.path.rstrip("/") or "/"
+    image, alt = R11_OG_IMAGES.get(path, ("img/og-image.png", R11_OG_DEFAULT_ALT))
+    if "/" in image and not image.startswith("img/"):
+        image = "img/" + image
+    return {"og_image": image, "og_image_alt": alt}
 
 
 @app.context_processor
@@ -947,8 +1016,13 @@ def index():
         by_category=by_category,
         badge_class=FORMAT_BADGE_CLASS,
         # R7-92 (L15): the 3 pillar guides first in the home "Guides" block.
+        # R11 (19 Dec 2026): the others follow in A-Z order of their link label, so the
+        # home list no longer repeats the order of the /guides list.
         guides=([GUIDES_BY_SLUG[s] for s in HOME_PILLAR_GUIDES]
-                + [g for g in GUIDES if g["slug"] not in HOME_PILLAR_GUIDES]),
+                + sorted((g for g in GUIDES if g["slug"] not in HOME_PILLAR_GUIDES),
+                         key=lambda g: g.get("link_label", ""))),
+        home_live_tests=__import__("config").HOME_LIVE_TESTS,
+        tools_by_slug=TOOLS_BY_SLUG,
         canonical_url=f"{SITE_URL}/",
     )
 
@@ -975,7 +1049,16 @@ def tool_page(slug):
         abort(404)
     accepted_formats = [ext.strip(".").upper() for ext in tool["accept"].split(",")]
     related_tools = [TOOLS_BY_SLUG[s] for s in tool.get("related", []) if s in TOOLS_BY_SLUG]
-    related_guides = GUIDES_BY_TOOL.get(slug, [])
+    # R11 (19 Dec 2026): the tool's hub guide stays first (R10.4 rule 4); the other guides
+    # follow by the tool's place in each guide's related_tools, so the list leads with the
+    # most relevant guides and no longer repeats the site-wide order of the home and /guides lists.
+    import config as _cfg
+    _gl = list(GUIDES_BY_TOOL.get(slug, []))
+    _head = _gl[:1] if any(slug in _cl["tools"] for _cl in _cfg.R104_CLUSTERS.values()) else []
+    related_guides = _head + sorted(_gl[len(_head):],
+                                    key=lambda g: ((g.get("related_tools") or []).index(slug)
+                                                   if slug in (g.get("related_tools") or []) else 99,
+                                                   g.get("link_label", "")))
     # Upload limits shown at the upload box and checked in the browser before
     # anything is sent (Package 1, 16 Oct 2026). They mirror the server rules:
     # MAX_CONTENT_LENGTH for the whole upload, 2+ files for Merge, and the
@@ -1029,6 +1112,8 @@ def guide_page(slug):
         canonical_url=f"{SITE_URL}/guides/{slug}",
         related_tools=related_tools,
         related_guides=related_guides,
+        # Release 11, item 10 (G2c-2): the guide's screenshot, if it has one.
+        guide_shot=R11_GUIDE_SHOTS.get(slug),
     )
 
 
@@ -1284,7 +1369,8 @@ def link_to_us():
 @app.route("/how-we-test")
 def how_we_test():
     return render_template("how_we_test.html", canonical_url=f"{SITE_URL}/how-we-test",
-                           published=RELEASE10_DATE)
+                           published=RELEASE10_DATE,
+                           r11_how_we_test_shot=R11_HOW_WE_TEST_SHOT)   # Release 11, item 10
 
 
 # Release 10.4 (Shahid, 26 Nov 2026): the author page is dropped. The old URL
@@ -1425,6 +1511,8 @@ def llms_txt():
     lines.append("## Optional")
     lines.append("")
     lines.append("- [YouTube channel](https://www.youtube.com/channel/UCVAlDJfAlJeNjm9vnNbVSbg): short videos for each tool")
+    # Release 11, item 7 (V1): the same videos on Vimeo.
+    lines.append("- [Vimeo](https://vimeo.com/kuickkonvert): short videos of each tool")
     lines.append("- [KuickKonvert blog](https://kuickkonvert.blogspot.com/): practical how-to posts")
     lines.append("")
     return Response("\n".join(lines) + "\n", mimetype="text/plain")

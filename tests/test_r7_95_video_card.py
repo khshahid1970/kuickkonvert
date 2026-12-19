@@ -20,7 +20,8 @@ import config  # noqa: E402
 ROOT = Path(kk.__file__).resolve().parent
 TOOL_SLUGS = [k for k in config.VIDEOS if k not in ("home", "all-tools")]
 # R10 F10-16: the home page shows the "all-tools" video.
-PAGES = [("/", "all-tools"), ("/tools", "all-tools")] + [("/tools/" + s, s) for s in TOOL_SLUGS]
+PAGES = [("/tools", "all-tools")]   # R11 additions: not on "/" any more
+PAGES = PAGES + [("/tools/" + s, s) for s in TOOL_SLUGS]
 # R10 F10-52: six tool pages show a C2 how-to video; its card title is its own YouTube title.
 C2 = set(config._R10_C2)
 
@@ -50,7 +51,7 @@ def _main(page):
 
 
 def test_r7_95_every_video_has_a_title_for_all_23_pages():
-    assert len(PAGES) == 23
+    assert len(PAGES) == 22   # R11 additions (19 Dec 2026): the home page no longer shows the video
     assert set(config.R7_95_VIDEO_TITLES) == set(config.VIDEOS)
     for key, video in config.VIDEOS.items():
         assert video["title"] == _title(key)

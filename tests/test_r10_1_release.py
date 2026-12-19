@@ -48,11 +48,14 @@ def test_r10_2_guides_say_conversion_runs_on_our_server():
     split = _text(client.get("/guides/how-to-split-pdf-files", headers={"CF-IPCountry": "US"}).data.decode())
     hub = _text(client.get("/guides", headers={"CF-IPCountry": "US"}).data.decode())
     email = _text(client.get("/guides/reduce-pdf-size-for-email", headers={"CF-IPCountry": "US"}).data.decode())
-    new_dek = ("You open it in any web browser, on a computer or a phone, and the splitting runs on our "
-               "server, so there’s nothing to install.")
-    assert new_dek in split and new_dek in hub
-    assert "Split a PDF online, from any browser" in split
-    assert "You can do this from any browser, on a computer or a phone; the compression runs on our server:" in email
+    # R11 additions (19 Dec 2026): the split guide is re-angled to opening the split files and the
+    # email guide to attachment limits; both still say the work runs on our server.
+    new_dek = "The splitting runs on our server, so there’s nothing to install."
+    # R11 (19 Dec 2026, later): the /guides hub lists each guide by its link label and meta
+    # description instead of repeating its opening paragraph, so the dek is checked on the guide only.
+    assert new_dek in split
+    assert "What you get when you split a PDF" in split
+    assert "You can do this from any browser, on a computer or a phone; the compression runs on our server." in email
     for t in (split, hub, email):
         assert "It works in any web browser, on a computer or a phone, with nothing to install." not in t
         assert "This works in any browser" not in t
@@ -67,4 +70,5 @@ def test_r10_3_dockerfile_sets_keep_alive_and_keeps_other_settings():
     assert cmd[:2] == ["gunicorn", "app:app"]
     args = dict(zip(cmd[2::2], cmd[3::2]))
     assert args == {"--bind": "0.0.0.0:8080", "--workers": "2", "--threads": "4", "--timeout": "180",
-                    "--keep-alive": "120", "--max-requests": "200", "--max-requests-jitter": "50"}
+                    # Release 11 (B9-fix): worker recycling 200/50 -> 2000/500; the rest unchanged.
+                    "--keep-alive": "120", "--max-requests": "2000", "--max-requests-jitter": "500"}

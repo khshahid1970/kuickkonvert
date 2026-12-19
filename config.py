@@ -5284,3 +5284,1809 @@ RELEASE10_5_DATE = "2026-11-30"
 PRIVACY_UPDATED_TEXT = (f"{int(RELEASE10_5_DATE[8:10])} {_MONTHS[int(RELEASE10_5_DATE[5:7]) - 1]} "
                         f"{RELEASE10_5_DATE[:4]}")
 STATIC_LASTMOD["privacy"] = RELEASE10_5_DATE
+
+
+# =============================================================================
+# Release 11 (fix release, scope frozen at 38 items on 15 Dec 2026; built from
+# main 6aa80ad on 16 Dec 2026). Single source of truth for the items:
+# claude/r11-final-master-list-14122026.md (project notes). Item numbers below
+# are that list's numbers.
+#
+# Date rule: a page's visible date, Article dateModified and sitemap <lastmod>
+# move only when the page's own content changes. Site-wide head-only changes
+# (G1 share image, F1 og:type, V1 sameAs, G3 robots meta, B6b VideoObject
+# creator, B6c data-nosnippet) move no date on their own.
+#
+# >>> OWNER: before committing, set R11_DATE to the real deploy day and
+# >>> R11_TIME to the deploy time (Pakistan time, 24-hour HH:MM). <<<
+# Item 37: guides that change get dateModified as an ISO 8601 date-time with
+# the +05:00 offset; datePublished stays a date unless the real time is known
+# (the new iPhone guide is published at the deploy time).
+# =============================================================================
+R11_DATE = "2026-12-19"
+R11_TIME = "21:45"
+R11_DATETIME = f"{R11_DATE}T{R11_TIME}:00+05:00"
+R11_DATE_TEXT = (f"{int(R11_DATE[8:10])} {_MONTHS[int(R11_DATE[5:7]) - 1]} {R11_DATE[:4]}")
+R11_TEST_DATE_TEXT = "15 December 2026"      # the iPhone tests (H1, H2) and the GPS check
+
+
+def _r11_replace(obj, key, old, new, count=1):
+    """Replace `old` with `new` in obj[key]; fail the import if `old` is missing."""
+    assert old in obj[key], (key, old[:60])
+    obj[key] = obj[key].replace(old, new, count)
+
+
+def _r11_guide_slots(g):
+    yield g, "dek"
+    for s in g["sections"]:
+        for i in range(len(s.get("paragraphs", []))):
+            yield s["paragraphs"], i
+        for i in range(len(s.get("steps", []) or [])):
+            yield s["steps"], i
+
+
+def _r11_guide_replace(slug, old, new):
+    for obj, k in _r11_guide_slots(GUIDES_BY_SLUG[slug]):
+        if old in obj[k]:
+            obj[k] = obj[k].replace(old, new, 1)
+            return
+    raise AssertionError(("R11 guide text not found", slug, old[:60]))
+
+
+def _r11_tool_text_replace(slug, old, new):
+    """Replace text in a tool page's prose: intro, figure, step 2, good to know,
+    use cases, FAQ answers or troubleshooting fixes."""
+    t = TOOLS_BY_SLUG[slug]
+    for k in ("intro", "r10_figure", "r10_step2", "good_to_know", "meta_description"):
+        if old in (t.get(k) or ""):
+            t[k] = t[k].replace(old, new, 1)
+            return
+    for i, (q, a) in enumerate(t["faq"]):
+        if old in a or old in q:
+            t["faq"] = list(t["faq"])
+            t["faq"][i] = (q.replace(old, new, 1), a.replace(old, new, 1))
+            return
+    fx = t["troubleshooting"]["fixes"]
+    for i, (p, f) in enumerate(fx):
+        if old in f or old in p:
+            fx = list(fx)
+            fx[i] = (p.replace(old, new, 1), f.replace(old, new, 1))
+            t["troubleshooting"] = dict(t["troubleshooting"], fixes=fx)
+            return
+    for i, u in enumerate(t.get("use_cases", [])):
+        if old in u:
+            t["use_cases"] = list(t["use_cases"])
+            t["use_cases"][i] = u.replace(old, new, 1)
+            return
+    raise AssertionError(("R11 tool text not found", slug, old[:60]))
+
+
+# ---- Item 11 (G2c-3 + C6): no measured conversion times on the 21 tool pages ---
+# The size results, pixel sizes and test dates stay; only the seconds go.
+# How we test and the guides keep their own figures (not in the R11 scope).
+_R11_FIGURE_SPECIAL = {
+    "watermark-pdf": ("stamping CONFIDENTIAL on a 3-page PDF took 0.6 seconds, and the 4.1 KB file came back at 11.4 KB",
+                      "stamping CONFIDENTIAL on a 3-page PDF turned the 4.1 KB file into an 11.4 KB file"),
+    "protect-pdf": ("was locked with 256-bit AES in 0.5 seconds, and would not open without its password",
+                    "was locked with 256-bit AES and would not open without its password"),
+}
+_R11_SECONDS_FIG = _re.compile(r",? in \d+(?:\.\d+)? seconds(?:, from upload to download)?")
+_R11_SECONDS_STEP = _re.compile(r"; our [^;]*? took \d+(?:\.\d+)? seconds(?: from upload to download)?")
+_R11_LIVE_CELL = _re.compile(r"^Live site: \d+(?:\.\d+)? s from upload to download$")
+for _slug, _t in TOOLS_BY_SLUG.items():
+    if _slug in _R11_FIGURE_SPECIAL:
+        _r11_replace(_t, "r10_figure", *_R11_FIGURE_SPECIAL[_slug])
+    else:
+        _new = _R11_SECONDS_FIG.sub("", _t["r10_figure"], count=1)
+        assert _new != _t["r10_figure"], ("C6 figure", _slug)
+        _t["r10_figure"] = _new
+    _new = _R11_SECONDS_STEP.sub("", _t["r10_step2"], count=1)
+    assert _new != _t["r10_step2"], ("C6 step 2", _slug)
+    _t["r10_step2"] = _new
+    _t["r10_tests"] = [(f, r, "Live site" if _R11_LIVE_CELL.match(w) else w) for f, r, w in _t["r10_tests"]]
+    assert not _re.search(r"\d seconds?\b|\d s from upload", " ".join(
+        [_t["r10_figure"], _t["r10_step2"]] + [w for _f, _r, w in _t["r10_tests"]])), _slug
+
+# ---- Item 11b (C6 side effects, Shahid 16 Dec 2026: "include these in R11 by all
+# means"): the guides' own test tables drop the measured times too (8 guides,
+# incl. the Copilot-cited pdf-to-excel-table-conversion-results: a table cell
+# only). The 170-second conversion limit is a limit, not a measurement: kept.
+_R11_LIVE_TIME = _re.compile(r"^Live site: \d+(?:\.\d+)? s from upload to download$")
+_R11_TIME_TAIL = _re.compile(r",? (?:in )?\(?\d+(?:\.\d+)? s(?: from upload to download)?\)?$")
+R11_GUIDES_TIMES_REMOVED = []
+for _g in GUIDES:
+    for _sec in _g["sections"]:
+        _tbl = _sec.get("table")
+        if not _tbl:
+            continue
+        _rows = []
+        for _row in _tbl["rows"]:
+            _new = [("Live site" if _R11_LIVE_TIME.match(c) else _R11_TIME_TAIL.sub("", c))
+                    if isinstance(c, str) else c for c in _row]
+            if _new != list(_row) and _g["slug"] not in R11_GUIDES_TIMES_REMOVED:
+                R11_GUIDES_TIMES_REMOVED.append(_g["slug"])
+            _rows.append(_new)
+        _sec["table"] = dict(_tbl, rows=_rows)
+assert len(R11_GUIDES_TIMES_REMOVED) == 8, R11_GUIDES_TIMES_REMOVED
+
+# ---- Item 9 (G2c-1): the page's keyword in sentence 1 (sentence 1 only) ----
+_r11_replace(TOOLS_BY_SLUG["watermark-pdf"], "intro",
+             "Watermark PDF stamps your own text diagonally across every page of a PDF",
+             "Add a watermark to a PDF online: Watermark PDF stamps your own text diagonally across every page of a PDF")
+_r11_guide_replace("reduce-pdf-size-for-email",
+                   "Gmail and Outlook.com stop at 25 MB of attachments",
+                   "To reduce a PDF’s size for email, compress it before you attach it: Gmail and Outlook.com stop at 25 MB of attachments")
+_r11_guide_replace("submitting-coursework-as-a-pdf",
+                   "Most university and college portals want a single PDF, under a size limit, that opens cleanly.",
+                   "To submit coursework as a PDF, most university and college portals want a single file under a size limit that opens cleanly.")
+_r11_guide_replace("location-data-in-photos",
+                   "Many phone photos quietly record the exact place they were taken.",
+                   "Many phone photos carry hidden location data: the exact place they were taken.")
+_r11_guide_replace("why-pdf-layout-shifts",            # Copilot-cited: sentence 1 only (approved)
+                   "It’s almost never a bug.",
+                   "When a PDF’s layout shifts after conversion, it is almost never a bug.")
+
+# ---- Item 25 (W-c, C8): PDF to PPT without "exactly" (meta also feeds llms.txt) ----
+_r11_tool_text_replace("pdf-to-ppt", "with each PDF page as a slide and the layout kept exactly",
+                       "with each PDF page as a slide that looks like the original page")
+_r11_tool_text_replace("pdf-to-ppt", "keeping each page exactly as it looks in the PDF",
+                       "keeping each page looking as it does in the PDF")
+_r11_tool_text_replace("pdf-to-ppt", "so its layout is reproduced exactly — but",
+                       "so it looks like the original page — but")
+_r11_tool_text_replace("pdf-to-ppt", "so layout is preserved exactly but",
+                       "so the layout looks the same as the PDF page but")
+# ---- Item 35 (C9): PPT to PDF intro ----
+_r11_tool_text_replace("ppt-to-pdf",
+                       "so slides display exactly as designed on any device, without needing PowerPoint installed.",
+                       "so the slides can be opened on any device, even without PowerPoint.")
+# ---- Item 26 (W-d) ----
+_r11_tool_text_replace("webp-to-jpg", "It makes pictures smaller so pages load faster,",
+                       "It makes pictures smaller, so web pages need less data to load,")
+# ---- Item 27 (W-e, C10): "works best" -> "gives the cleanest result" (home is in index.html) ----
+_r11_tool_text_replace("pdf-to-word", "It works best on PDFs that already contain real text",
+                       "It gives the cleanest result on PDFs that already contain real text")
+_r11_tool_text_replace("pdf-to-excel", "this works best on PDFs with genuinely tabular data",
+                       "this gives the cleanest result on PDFs with genuinely tabular data")
+_r11_tool_text_replace("pdf-to-excel", "The tool works best on genuinely tabular content.",
+                       "The tool gives the cleanest result on genuinely tabular content.")
+# ---- Item 34 (W-e2): docx-vs-doc, one phrase (approved exception to the Copilot-cited rule) ----
+_r11_guide_replace("docx-vs-doc", "it is the format other software supports best",
+                   "it is the format other software supports most widely")
+
+# ---- Item 12 (A1): PDF to Word, 3 links in existing sentences + a visible FAQ (no FAQ schema) ----
+_r11_tool_text_replace("pdf-to-word", "To get the pages as images instead, use PDF to JPG.",
+                       "To get the pages as images instead, use [[pdf-to-jpg|PDF to JPG]].")
+_r11_tool_text_replace("pdf-to-word", "Split the file with Split PDF and convert it in parts",
+                       "Split the file with [[split-pdf|Split PDF]] and convert it in parts")
+_r11_tool_text_replace("pdf-to-word", "as our guide on text-based and scanned PDFs explains.",
+                       "as our [[guide:pdf-to-word-text-vs-scanned|guide on text-based and scanned PDFs]] explains.")
+R11_PDF_TO_WORD_FAQ = (
+    "How do I convert a PDF to a Word document?",
+    "Choose your PDF on this page, press Convert and download the editable Word (DOCX) file — PDF to DOCX, with no sign-up. "
+    "The tool rebuilds the text already stored in the PDF as editable Word paragraphs and tables, so a PDF "
+    "saved from Word or another program gives the cleanest result. A scanned PDF comes out as pictures, not "
+    "editable text, because the tool doesn’t do OCR. One PDF can have up to 200 pages.",
+)
+TOOLS_BY_SLUG["pdf-to-word"]["faq"] = [R11_PDF_TO_WORD_FAQ] + list(TOOLS_BY_SLUG["pdf-to-word"]["faq"])
+
+# ---- Item 14 (E1): PNG to JPG intent-gap pass (title and H1 frozen) ----
+# Top results for "png to jpg" (Firecrawl search, US, 16 Dec 2026) answer two
+# questions this page didn't: whether JPG and JPEG differ, and whether the JPG
+# quality can be chosen. Answers use KuickKonvert's own test and code only.
+R11_PNG_TO_JPG_FAQ = [
+    ("Is JPG the same as JPEG?",
+     "Yes. .jpg and .jpeg are two spellings of the same image format, so a form that asks for JPEG accepts the "
+     "JPG this tool makes. In our test (November 2026), one photo saved under both spellings was the same file "
+     "byte for byte. Our [[guide:jpg-vs-jpeg|JPG vs JPEG guide]] has the details."),
+    ("Can I choose the JPG quality or size?",
+     "No. Every image is saved at quality 90 and at its full pixel size, so nothing is cropped or scaled down. "
+     "If a form needs a smaller file, convert first and then check the size; for a page of text or a "
+     "screenshot, keep the PNG or put it in a PDF with [[png-to-pdf|PNG to PDF]]."),
+]
+TOOLS_BY_SLUG["png-to-jpg"]["faq"] = list(TOOLS_BY_SLUG["png-to-jpg"]["faq"]) + R11_PNG_TO_JPG_FAQ
+
+# ---- Item 15 (E3): light intent-gap pass on jpg-vs-jpeg and what-is-a-webp-image ----
+def _r11_insert_before(slug, before_heading, section):
+    g = GUIDES_BY_SLUG[slug]
+    idx = [s["heading"] for s in g["sections"]].index(before_heading)
+    g["sections"].insert(idx, section)
+
+
+_r11_insert_before("jpg-vs-jpeg", "How we tested", {
+    "heading": "Can you rename a .jpeg file to .jpg?",
+    "paragraphs": [
+        "Yes. The spelling of the extension doesn’t change the picture inside the file: in our test, the .jpg and "
+        "the .jpeg copy of the same photo were identical byte for byte. Rename it only to change the extension "
+        "itself; to turn a JPG into another format, convert it, for example with our "
+        "[[jpg-to-png|JPG to PNG converter]].",
+    ],
+})
+_r11_insert_before("what-is-a-webp-image", "How we tested", {
+    "heading": "What happens to transparent or animated WEBP pictures?",
+    "paragraphs": [
+        "JPG has no transparency and no animation, so our [[webp-to-jpg|WEBP to JPG converter]] fills transparent "
+        "areas with white and saves an animated WEBP as a still JPG of its first frame. Keep the WEBP if you need "
+        "the see-through background or the movement.",
+    ],
+})
+
+# ---- Item 19 (B7): clearer Bing meta descriptions (body untouched; Copilot-cited guides) ----
+GUIDES_BY_SLUG["docx-vs-doc"]["meta_description"] = (
+    "DOC vs DOCX: DOC is Word’s old 97–2003 format, DOCX its default since 2007. A side-by-side table, our "
+    "own file-size test, and when you still need DOC.")
+GUIDES_BY_SLUG["ppt-vs-pptx"]["meta_description"] = (
+    "PPT vs PPTX: PPT is PowerPoint’s old 97–2003 format, PPTX its default since 2007. Our tests on file "
+    "size, macros and PDF output, and when you still need PPT.")
+
+# ---- Items 22 and 23 (K1, K2): Microsoft links at their current direct URLs ----
+_R11_LINK_MOVES = {
+    "https://support.microsoft.com/en-us/office/save-or-convert-to-pdf-on-your-mac-aa183751-1f09-4b8b-88a4-099a0c7528da":
+        "https://support.microsoft.com/en-us/word/save-or-convert-to-pdf-on-your-mac",
+    "https://support.microsoft.com/en-us/office/use-excel-with-earlier-versions-of-excel-2fd9ffcb-6fce-485b-85af-fecfd651a5ac":
+        "https://support.microsoft.com/en-us/excel/use-excel-with-earlier-versions-of-excel",
+}
+for _slug in ("word-to-pdf-what-carries-over", "xls-vs-xlsx"):
+    _g = GUIDES_BY_SLUG[_slug]
+    _before = list(_g["sources"])
+    _g["sources"] = [(lbl, _R11_LINK_MOVES.get(u, u)) for lbl, u in _g["sources"]]
+    assert _g["sources"] != _before, _slug
+# K2 follow-up (Shahid, 17 Dec 2026, option 1): the "earlier versions" page now carries
+# Microsoft's "this article has been retired" note (its facts on Excel 97-2003 are
+# unchanged and the guide quotes it, so it stays). A current Microsoft page is added as a
+# third source for the XLSX limit (1,048,576 rows x 16,384 columns). Link only: the guide
+# is Copilot-cited, so no body text changes.
+R11_XLS_LIMITS_SOURCE = ("Microsoft Support: Excel specifications and limits",
+                         "https://support.microsoft.com/en-us/excel/excel-specifications-and-limits")
+GUIDES_BY_SLUG["xls-vs-xlsx"]["sources"] = list(GUIDES_BY_SLUG["xls-vs-xlsx"]["sources"]) + [R11_XLS_LIMITS_SOURCE]
+
+# ---- Item 21 (H2): "On the iPhone" section in the HEIC guide, from Shahid's iPhone tests ----
+_r11_insert_before("what-is-a-heic-file", "Converting the HEIC photos you already have", {
+    "heading": "How do you upload a HEIC photo from an iPhone?",
+    "paragraphs": [
+        "On an iPhone, the photo picker on a website can hand over a JPG copy instead of the original HEIC. In our "
+        f"test on {R11_TEST_DATE_TEXT} (iPhone 16 Pro Max, iOS 27.2.1, Safari), picking a HEIC photo through "
+        "Photo Library on our HEIC to JPG (JPEG) page didn’t give the page a HEIC file, so it wasn’t converted. Saving "
+        "the original to the Files app first worked:",
+    ],
+    "steps": [
+        "In Photos, open the picture, tap Share, then Export Unmodified Original, and save it to a folder in Files "
+        "(for example On My iPhone).",
+        "In Safari, open our [[heic-to-jpg|HEIC to JPG converter]], tap Choose files, then Choose Files (not Photo "
+        "Library), and pick the photo from that folder.",
+        "Tap Convert, then Download. The JPG is saved in the Files app, under Downloads.",
+    ],
+})
+_r11_guide_replace("what-is-a-heic-file",
+                   "We tested what the converter keeps and removes, using the same code the tool runs (October 2026; see How we tested below).",
+                   "We tested what the converter keeps and removes, using the same code the tool runs (October 2026; see How we tested below). "
+                   f"On {R11_TEST_DATE_TEXT} we repeated the location check on the live site: a HEIC photo carrying a GPS "
+                   "location, a camera model and a date came back as a JPG that kept the date and camera model, with the "
+                   "GPS location removed.")
+_g = GUIDES_BY_SLUG["what-is-a-heic-file"]
+_g["sections"][-1]["paragraphs"] = list(_g["sections"][-1]["paragraphs"]) + [
+    f"The iPhone steps above come from our own test on {R11_TEST_DATE_TEXT}: an iPhone 16 Pro Max on iOS 27.2.1, "
+    "with the photo uploaded to the live site in Safari, once through Photo Library and once through Choose Files.",
+]
+
+# ---- Item 20 (H1): new guide, written only from Shahid's iPhone tests of 14-15 Dec 2026 ----
+R11_IPHONE_GUIDE_SLUG = "convert-word-document-to-pdf-on-iphone"
+R11_NEW_GUIDE = {
+    "slug": R11_IPHONE_GUIDE_SLUG,
+    "title": "How to Convert a Word Document to PDF on an iPhone",
+    "seo_title": "How to Convert a Word Document to PDF on an iPhone | KuickKonvert",
+    "meta_description": ("Two ways to convert Word (DOCX or DOC) to PDF on an iPhone, tested on a real phone: "
+                         "our converter in Safari and the iPhone’s Print route, and what each kept."),
+    "published": R11_DATE,
+    "updated": R11_DATE,
+    "date_published_iso": R11_DATETIME,
+    "related_tools": ["word-to-pdf", "doc-to-docx", "compress-pdf"],
+    "dek": ("To convert a Word document (DOCX or DOC) to PDF on an iPhone, open our [[word-to-pdf|Word to PDF converter]] "
+            "in Safari, choose the file, tap Convert, then save the PDF with Share and Save to Files. The iPhone can also "
+            "make a PDF on its own through Print. In our 15 December 2026 test, our converter kept the header on "
+            "every page and the page numbers; the iPhone’s own route kept all the text but lost the page numbers, "
+            "showed the header on page 1 only and swapped the font."),
+    "sections": [
+        {"heading": "How do you convert a Word document with KuickKonvert on an iPhone?",
+         "paragraphs": ["You need the Word file on the iPhone (in the Files app) and Safari. There’s no app to install and no sign-up."],
+         "steps": [
+             "In Safari, open our [[word-to-pdf|Word to PDF converter]].",
+             "Tap Choose file and pick the Word document (.docx or .doc) in the file picker.",
+             "Tap Convert, then Download. The PDF opens in a new Safari tab.",
+             "To keep the PDF, tap Share, then View More, then Save to Files. Pick a folder, for example Downloads, and tap Save.",
+         ]},
+        {"heading": "Why does the PDF open in a tab instead of downloading?",
+         "paragraphs": [
+             "On the iPhone in our test, Safari showed the converted PDF in a new tab rather than saving it straight to "
+             "the Files app. The PDF is kept only once you save it: use Share, then View More, then Save to Files. In "
+             "our test, a tab reopened about 13 hours later no longer held the PDF, and converting the file again "
+             "fixed it.",
+         ]},
+        {"heading": "How do you make a PDF with the iPhone’s own Print option?",
+         "paragraphs": [
+             "The iPhone can turn a document into a PDF without a website. In our test, Print appeared only in the "
+             "share sheet opened from the document’s preview, not in the menu you get by pressing and holding the file:",
+         ],
+         "steps": [
+             "In the Files app, press and hold the Word document, then tap Quick Look to preview it.",
+             "Tap Share, then Print. No printer is needed: the Options screen shows No Printer Selected.",
+             "Tap Share at the top of the Options screen, then Save to Files, pick a folder and tap Save.",
+         ]},
+        {"heading": "What did our test show?",
+         "paragraphs": [
+             "We converted the same Word document both ways on the same iPhone and opened each PDF on a computer, "
+             "page by page. We ran the iPhone’s own route twice, and some results changed between the two runs; "
+             "both are shown.",
+         ],
+         "table": {
+             "caption": "Our test on 15 December 2026: a 3-page Word document with a header, page numbers, a table and a chart",
+             "headers": ["What we checked", "KuickKonvert (Safari)", "iPhone Print route"],
+             "rows": [
+                 ["Pages", "3", "2 in one run, 3 in the other"],
+                 ["Header", "On every page", "On page 1 only"],
+                 ["Page numbers", "Page 1, 2 and 3 filled in", "Not filled in"],
+                 ["Font (Calibri in the document)", "Carlito, a font with the same letter widths as Calibri",
+                  "Replaced by Times New Roman"],
+                 ["Table", "Full borders and shading", "No borders in one run; squeezed columns in the other"],
+                 ["Text", "All kept", "All kept"],
+                 ["PDF size", "88 KB", "132 KB and 162 KB"],
+             ],
+             "note": "The two iPhone runs used the same phone and the same file; we don’t know why their page count and table differed.",
+         }},
+        {"heading": "Which way should you use?",
+         "paragraphs": [
+             "For a short, plain letter, the iPhone’s own route needs nothing but the phone. When the header, the page "
+             "numbers or a table matter — a CV, a form or a report — check that PDF closely, or use our converter, "
+             "which kept all three in our test. Either way, open the PDF and check every page before you send it. "
+             "If the PDF is too large for an email or an upload form, [[compress-pdf|Compress PDF]] can make it smaller.",
+         ]},
+        {"heading": "How we tested",
+         "paragraphs": [
+             "15 December 2026, on an iPhone 16 Pro Max with iOS 27.2.1, using Safari and the Files app, with screen "
+             "recordings of each step. The test file was a 3-page A4 Word document of 61 KB with a header, page "
+             "numbers, a table, a chart and Calibri as the body font. We made it with the python-docx library, not "
+             "with Microsoft Word, so a document saved in Word may behave differently. Each PDF was checked page by "
+             "page on a computer; KuickKonvert’s PDF was made by LibreOffice on our server.",
+         ]},
+    ],
+    "sources": [_APPLE_DOWNLOADS, _SRC_LIBREOFFICE],
+}
+assert R11_IPHONE_GUIDE_SLUG not in GUIDES_BY_SLUG
+GUIDES.append(R11_NEW_GUIDE)
+GUIDES_BY_SLUG[R11_IPHONE_GUIDE_SLUG] = R11_NEW_GUIDE
+R104_MEMBER_OF[R11_IPHONE_GUIDE_SLUG] = ("docx-vs-doc", None)
+R104_CLUSTERS["documents"]["guides"].append(R11_IPHONE_GUIDE_SLUG)
+# Cluster rules (Release 10.4): up to the pillar first; the pillar lists it.
+RELATED_GUIDES[R11_IPHONE_GUIDE_SLUG] = ["docx-vs-doc", "word-to-pdf-what-carries-over", "why-pdf-layout-shifts"]
+RELATED_GUIDES["docx-vs-doc"] = list(RELATED_GUIDES.get("docx-vs-doc", [])) + [R11_IPHONE_GUIDE_SLUG]
+# Item 20 inbound links (8.1k): word-to-pdf-what-carries-over (Copilot-cited: link block only),
+# /tools/word-to-pdf ("Guides for Word to PDF"), and one sentence on docx-vs-doc.
+RELATED_GUIDES["word-to-pdf-what-carries-over"] = list(RELATED_GUIDES.get("word-to-pdf-what-carries-over", [])) + [R11_IPHONE_GUIDE_SLUG]
+GUIDES_BY_TOOL["word-to-pdf"] = list(GUIDES_BY_TOOL["word-to-pdf"]) + [R11_NEW_GUIDE]
+_gd = GUIDES_BY_SLUG["docx-vs-doc"]
+_sec = [s for s in _gd["sections"] if s["heading"] == "Converting other Office files"][0]
+_sec["paragraphs"] = list(_sec["paragraphs"]) + [
+    f"On a phone, our guide shows how to [[guide:{R11_IPHONE_GUIDE_SLUG}|convert a Word document to PDF on an iPhone]], "
+    "and what the iPhone’s own Print route changes."]
+
+# ---- Item 8 (G2) and item 13 (A3/E2): links into the pages Google hasn't shown yet,
+# and into png-to-jpg, pdf-to-word and doc-to-docx. Links go in the pages' existing
+# link blocks ("Related tools", "Guides for {Tool}", "Related guides"), so no
+# Copilot-cited guide text is rewritten. Each row: (source, target).
+def _r11_add_related_tool(tool_slug, target_tool):
+    t = TOOLS_BY_SLUG[tool_slug]
+    assert target_tool in TOOLS_BY_SLUG and target_tool != tool_slug
+    if target_tool not in t.get("related", []):
+        t["related"] = list(t.get("related", [])) + [target_tool]
+
+
+def _r11_add_tool_guide(tool_slug, guide_slug):
+    lst = GUIDES_BY_TOOL[tool_slug]
+    if all(g["slug"] != guide_slug for g in lst):
+        GUIDES_BY_TOOL[tool_slug] = list(lst) + [GUIDES_BY_SLUG[guide_slug]]
+
+
+def _r11_add_guide_tool(guide_slug, tool_slug):
+    g = GUIDES_BY_SLUG[guide_slug]
+    if tool_slug not in g["related_tools"]:
+        g["related_tools"] = list(g["related_tools"]) + [tool_slug]
+    _r11_add_tool_guide(tool_slug, guide_slug)     # a guide's tools list the guide back
+
+
+def _r11_add_related_guide(guide_slug, target):
+    assert target in GUIDES_BY_SLUG and target != guide_slug
+    if target not in RELATED_GUIDES.get(guide_slug, []):
+        RELATED_GUIDES[guide_slug] = list(RELATED_GUIDES.get(guide_slug, [])) + [target]
+
+
+R11_G2_LINKS = [
+    # (G2 row, kind, source, target)
+    (1, "tool>tool", "ppt-to-pdf", "excel-to-pdf"),
+    (2, "guide>tool", "jpg-vs-jpeg", "png-to-pdf"),
+    (3, "text", "pdf-to-word", "split-pdf"),                  # A1 sentence link above
+    (4, "text", "word-to-pdf", "watermark-pdf"),             # use case below (Related tools is full at 5)
+    (5, "text", "word-to-pdf", "protect-pdf"),
+    (5, "guide>tool", "what-happens-to-your-file", "protect-pdf"),
+    (6, "guide>guide", "what-happens-to-your-file", "pdf-password-protection-explained"),
+    (7, "tool>guide", "png-to-pdf", "photos-to-one-pdf-jpg-to-pdf-tips"),
+    (8, "guide>guide", "why-pdf-layout-shifts", "pdf-to-word-text-vs-scanned"),
+    (8, "text", "pdf-to-word", "pdf-to-word-text-vs-scanned"),  # A1 sentence link above
+    (9, "tool>guide", "compress-pdf", "split-and-rotate-pdf-pages"),
+    (10, "tool>guide", "doc-to-docx", "submitting-coursework-as-a-pdf"),
+    (10, "tool>guide", "ppt-to-pdf", "submitting-coursework-as-a-pdf"),
+    (11, "tool>guide", "doc-to-docx", "pdf-or-word-which-to-send"),
+    (11, "guide>guide", "word-to-pdf-what-carries-over", "pdf-or-word-which-to-send"),
+    (12, "tool>guide", "pdf-to-word", "how-to-split-pdf-files"),
+    (12, "tool>guide", "pdf-to-ppt", "how-to-split-pdf-files"),
+    (13, "tool>guide", "word-to-pdf", "reduce-pdf-size-for-email"),
+    (13, "tool>guide", "ppt-to-pdf", "reduce-pdf-size-for-email"),
+    (14, "guide>guide", "jpg-vs-jpeg", "jpg-vs-pdf"),
+    (14, "tool>guide", "png-to-jpg", "jpg-vs-pdf"),
+    (15, "tool>guide", "png-to-jpg", "png-vs-pdf"),
+    (15, "tool>guide", "jpg-to-png", "png-vs-pdf"),
+    (16, "guide>guide", "excel-to-pdf-fit-on-one-page", "excel-vs-pdf"),
+    (16, "guide>guide", "ppt-vs-pptx", "excel-vs-pdf"),
+    # Item 13 (A3/E2): checked first on the live pages, 16 Dec 2026. Home, /tools,
+    # jpg-vs-png, jpg-vs-jpeg, webp-vs-jpg-vs-png and docx-vs-doc already link
+    # these tools; these three pages did not.
+    ("A3", "guide>tool", "word-to-pdf-what-carries-over", "pdf-to-word"),
+    ("A3", "guide>tool", "word-to-pdf-what-carries-over", "doc-to-docx"),
+    ("A3", "guide>tool", "why-pdf-layout-shifts", "pdf-to-word"),
+    ("A3", "tool>tool", "pdf-to-png", "pdf-to-word"),
+]
+TOOLS_BY_SLUG["word-to-pdf"]["use_cases"] = list(TOOLS_BY_SLUG["word-to-pdf"]["use_cases"]) + [
+    "Sharing a finished PDF: add a DRAFT or CONFIDENTIAL mark with [[watermark-pdf|Watermark PDF]], or a password "
+    "with [[protect-pdf|Protect PDF]], before you send it."]
+for _row, _kind, _src, _dst in R11_G2_LINKS:
+    if _kind == "tool>tool":
+        _r11_add_related_tool(_src, _dst)
+    elif _kind == "tool>guide":
+        _r11_add_tool_guide(_src, _dst)
+    elif _kind == "guide>tool":
+        _r11_add_guide_tool(_src, _dst)
+    elif _kind == "guide>guide":
+        _r11_add_related_guide(_src, _dst)
+
+# ---- Item 7 (V1): Vimeo in the Organization sameAs (18 -> 19 profiles) ----
+R11_SAMEAS_ADD = [("Vimeo", "https://vimeo.com/kuickkonvert")]
+R10_SAMEAS_ADD = R10_SAMEAS_ADD + R11_SAMEAS_ADD
+
+# ---- Item 5 (F2): page-specific share images (1200 x 630, approved 14 Dec 2026) ----
+# path -> (file under static/img/og/, og:image:alt). Every other page keeps the
+# site-wide image (G1, static/img/og-image.png).
+R11_OG_IMAGES = {
+    "/tools/png-to-jpg": ("og/png-to-jpg.png", "KuickKonvert PNG to JPG converter: convert PNG images to JPG, up to 20 at once, free with no sign-up"),
+    "/tools/pdf-to-word": ("og/pdf-to-word.png", "KuickKonvert PDF to Word converter: turn a PDF into an editable Word DOCX document, free with no sign-up"),
+    "/tools/doc-to-docx": ("og/doc-to-docx.png", "KuickKonvert DOC to DOCX converter: turn Word 97-2003 DOC files into DOCX, or DOCX back to DOC"),
+    "/tools/merge-pdf": ("og/merge-pdf.png", "KuickKonvert Merge PDF: combine PDF files into one, in the order you add them, free with no sign-up"),
+    "/guides/docx-vs-doc": ("og/docx-vs-doc.png", "DOC vs DOCX guide by KuickKonvert: the differences, a side-by-side table and our own file-size test"),
+    "/guides/jpg-vs-png": ("og/jpg-vs-png.png", "JPG vs PNG for documents guide by KuickKonvert: which format to use for scans and screenshots, with our own tests"),
+    "/guides/xls-vs-xlsx": ("og/xls-vs-xlsx.png", "XLS vs XLSX guide by KuickKonvert: row limits, file size and macros, with our own test results"),
+    "/guides/ppt-vs-pptx": ("og/ppt-vs-pptx.png", "PPT vs PPTX guide by KuickKonvert: file size, macros and PDF conversion, with our own test results"),
+    "/guides/jpg-vs-jpeg": ("og/jpg-vs-jpeg.png", "JPG vs JPEG guide by KuickKonvert: the same image format with a different file extension, with our own test"),
+}
+# Item 3 (G1): the site-wide share image is replaced at the same path; its new alt text.
+R11_OG_DEFAULT_ALT = "KuickKonvert free PDF converter: 21 tools, no sign-up, files deleted after conversion"
+
+# ---- Item 36: HEIC Photo Library fix (/tools/heic-to-jpg only) ----
+# The file input also names the image/heic and image/heif types, so an iPhone's
+# photo picker can recognise HEIC as accepted; data-accept (the extension check
+# in main.js) is unchanged. A .jpg or .jpeg picked on this page gets its own
+# message (GA4 error_code "already_jpg") instead of the generic wrong-type one.
+TOOLS_BY_SLUG["heic-to-jpg"]["input_accept"] = "image/heic,image/heif,.heic,.heif"
+R11_HEIC_ALREADY_JPG = ("This photo is already a JPG, so it doesn’t need converting: a JPG opens almost everywhere. "
+                        "An iPhone can send a JPG copy when you pick from Photo Library. To convert the original HEIC, "
+                        "save it to Files with Share > Export Unmodified Original, then use Choose Files.")
+TOOLS_BY_SLUG["heic-to-jpg"]["already_jpg_message"] = R11_HEIC_ALREADY_JPG
+
+# ---- Item 10 (G2c-2): one KuickKonvert screenshot per guide + /how-we-test ----
+# slug -> (file under static/img/guides/, alt text, width, height, heading the
+# image goes after). Filled from R11_GUIDE_SHOTS (r11_screenshots.py data).
+R11_GUIDE_SHOTS = {
+    'docx-vs-doc': {'file': 'docx-vs-doc-kuickkonvert-doc-to-docx.webp', 'alt': 'KuickKonvert DOC to DOCX tool after converting kk-test-letter.doc: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Switching a file between DOC and DOCX', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: DOC to DOCX with kk-test-letter.doc.'},
+    'why-pdf-layout-shifts': {'file': 'why-pdf-layout-shifts-kuickkonvert-word-to-pdf.webp', 'alt': 'KuickKonvert Word to PDF tool after converting kk-test-aptos-report.docx: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'What did we measure?', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Word to PDF with kk-test-aptos-report.docx.'},
+    'pdf-compression-levels-explained': {'file': 'pdf-compression-levels-explained-kuickkonvert-compress-pdf.webp', 'alt': 'KuickKonvert Compress PDF tool after compressing kk-test-photo-scan.pdf on the Smallest file setting: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 804, 'after': 'What happens when you press Compress', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Compress PDF with kk-test-photo-scan.pdf on the Smallest file setting.'},
+    'jpg-vs-png': {'file': 'jpg-vs-png-kuickkonvert-jpg-to-pdf.webp', 'alt': 'KuickKonvert JPG to PDF tool after converting kk-test-scan-page.jpg: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'What did we measure on a real document page?', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: JPG to PDF with kk-test-scan-page.jpg.'},
+    'merge-pdf-in-the-right-order': {'file': 'merge-pdf-in-the-right-order-kuickkonvert-merge-pdf.webp', 'alt': 'KuickKonvert Merge PDF tool after merging part-1-cover.pdf, part-2-report.pdf and part-3-appendix.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 810, 'after': 'The one rule: list order is page order', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Merge PDF with part-1-cover.pdf, part-2-report.pdf and part-3-appendix.pdf.'},
+    'pdf-password-protection-explained': {'file': 'pdf-password-protection-explained-kuickkonvert-protect-pdf.webp', 'alt': 'KuickKonvert Protect PDF tool after password-protecting kk-test-to-protect.pdf with a password: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 801, 'after': 'How to password-protect a PDF, step by step', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Protect PDF with kk-test-to-protect.pdf with a password.'},
+    'excel-to-pdf-fit-on-one-page': {'file': 'excel-to-pdf-fit-on-one-page-kuickkonvert-excel-to-pdf.webp', 'alt': 'KuickKonvert Excel to PDF tool after converting kk-test-wide-sheet.xlsx: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'What our tool does automatically', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Excel to PDF with kk-test-wide-sheet.xlsx.'},
+    'pdf-to-excel-table-conversion-results': {'file': 'pdf-to-excel-table-conversion-results-kuickkonvert-pdf-to-excel.webp', 'alt': 'KuickKonvert PDF to Excel tool after converting kk-test-bank-statement.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 747, 'after': 'How our tool lays out the Excel file', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PDF to Excel with kk-test-bank-statement.pdf.'},
+    'photos-to-one-pdf-jpg-to-pdf-tips': {'file': 'photos-to-one-pdf-jpg-to-pdf-tips-kuickkonvert-jpg-to-pdf.webp', 'alt': 'KuickKonvert JPG to PDF tool after converting receipt-1.jpg, receipt-2.jpg and receipt-3.jpg: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 810, 'after': 'How to turn several photos into one PDF on a phone or computer', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: JPG to PDF with receipt-1.jpg, receipt-2.jpg and receipt-3.jpg.'},
+    'pdf-to-word-text-vs-scanned': {'file': 'pdf-to-word-text-vs-scanned-kuickkonvert-pdf-to-word.webp', 'alt': 'KuickKonvert PDF to Word tool after converting kk-test-text-document.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 777, 'after': 'How to open a PDF in Word, step by step', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PDF to Word with kk-test-text-document.pdf.'},
+    'powerpoint-to-pdf-and-back': {'file': 'powerpoint-to-pdf-and-back-kuickkonvert-ppt-to-pdf.webp', 'alt': 'KuickKonvert PPT to PDF tool after converting kk-test-slides.pptx: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'What carries over into the PDF?', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PPT to PDF with kk-test-slides.pptx.'},
+    'watermark-pdf-what-it-protects': {'file': 'watermark-pdf-what-it-protects-kuickkonvert-watermark-pdf.webp', 'alt': 'KuickKonvert Watermark PDF tool after watermarking kk-test-for-watermark.pdf with the text DRAFT: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 845, 'after': 'How to add a watermark to a PDF, step by step', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Watermark PDF with kk-test-for-watermark.pdf with the text DRAFT.'},
+    'split-and-rotate-pdf-pages': {'file': 'split-and-rotate-pdf-pages-kuickkonvert-rotate-pdf.webp', 'alt': 'KuickKonvert Rotate PDF tool after rotating kk-test-sideways-scan.pdf turned by 90 degrees: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 804, 'after': 'What Rotate PDF does — and why it loses no quality', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Rotate PDF with kk-test-sideways-scan.pdf turned by 90 degrees.'},
+    'word-to-pdf-what-carries-over': {'file': 'word-to-pdf-what-carries-over-kuickkonvert-word-to-pdf.webp', 'alt': 'KuickKonvert Word to PDF tool after converting kk-test-links-and-tables.docx: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'How to save a Word document or Google Doc as a PDF', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Word to PDF with kk-test-links-and-tables.docx.'},
+    'what-is-a-heic-file': {'file': 'what-is-a-heic-file-kuickkonvert-heic-to-jpg.webp', 'alt': 'KuickKonvert HEIC to JPG tool after converting IMG_0421.HEIC: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'How do you upload a HEIC photo from an iPhone?', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: HEIC to JPG with IMG_0421.HEIC.'},
+    'location-data-in-photos': {'file': 'location-data-in-photos-kuickkonvert-heic-to-jpg.webp', 'alt': 'KuickKonvert HEIC to JPG tool after converting kk-test-photo-with-location.heic: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'How our image tools remove it (tested October 2026)', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: HEIC to JPG with kk-test-photo-with-location.heic.'},
+    'what-is-a-webp-image': {'file': 'what-is-a-webp-image-kuickkonvert-webp-to-jpg.webp', 'alt': 'KuickKonvert WEBP to JPG tool after converting kk-test-web-picture.webp: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Getting a JPG copy of a WEBP picture', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: WEBP to JPG with kk-test-web-picture.webp.'},
+    'submitting-coursework-as-a-pdf': {'file': 'submitting-coursework-as-a-pdf-kuickkonvert-merge-pdf.webp', 'alt': 'KuickKonvert Merge PDF tool after merging essay.pdf and scanned-pages.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 746, 'after': 'Combine everything into one PDF', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Merge PDF with essay.pdf and scanned-pages.pdf.'},
+    'what-happens-to-your-file': {'file': 'what-happens-to-your-file-kuickkonvert-pdf-to-word.webp', 'alt': 'KuickKonvert PDF to Word tool after converting kk-test-contract.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 777, 'after': 'When is your file deleted?', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PDF to Word with kk-test-contract.pdf.'},
+    'xls-vs-xlsx': {'file': 'xls-vs-xlsx-kuickkonvert-excel-to-pdf.webp', 'alt': 'KuickKonvert Excel to PDF tool after converting kk-test-budget.xls: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Two different formats', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Excel to PDF with kk-test-budget.xls.'},
+    'ppt-vs-pptx': {'file': 'ppt-vs-pptx-kuickkonvert-ppt-to-pdf.webp', 'alt': 'KuickKonvert PPT to PDF tool after converting kk-test-deck.ppt: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'File size: what we measured', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PPT to PDF with kk-test-deck.ppt.'},
+    'pdf-or-word-which-to-send': {'file': 'pdf-or-word-which-to-send-kuickkonvert-word-to-pdf.webp', 'alt': 'KuickKonvert Word to PDF tool after converting kk-test-cv.docx: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'The quick answer', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Word to PDF with kk-test-cv.docx.'},
+    'how-to-split-pdf-files': {'file': 'how-to-split-pdf-files-kuickkonvert-split-pdf.webp', 'alt': 'KuickKonvert Split PDF tool after splitting kk-test-5-pages.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Split a PDF online, from any browser', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Split PDF with kk-test-5-pages.pdf.'},
+    'heic-to-jpg-on-windows': {'file': 'heic-to-jpg-on-windows-kuickkonvert-heic-to-jpg.webp', 'alt': 'KuickKonvert HEIC to JPG tool after converting IMG_0501.HEIC, IMG_0511.HEIC and IMG_0521.HEIC: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 810, 'after': 'Way 3: convert the HEIC photos you already have', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: HEIC to JPG with IMG_0501.HEIC, IMG_0511.HEIC and IMG_0521.HEIC.'},
+    'reduce-pdf-size-for-email': {'file': 'reduce-pdf-size-for-email-kuickkonvert-compress-pdf.webp', 'alt': 'KuickKonvert Compress PDF tool after compressing kk-test-email-attachment.pdf on the Balanced setting: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 804, 'after': 'Compress a PDF before you attach it', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Compress PDF with kk-test-email-attachment.pdf on the Balanced setting.'},
+    'jpg-vs-jpeg': {'file': 'jpg-vs-jpeg-kuickkonvert-jpg-to-png.webp', 'alt': 'KuickKonvert JPG to PNG tool after converting kk-test-holiday-photo.jpeg: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'What our test showed', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: JPG to PNG with kk-test-holiday-photo.jpeg.'},
+    'jpg-vs-pdf': {'file': 'jpg-vs-pdf-kuickkonvert-pdf-to-jpg.webp', 'alt': 'KuickKonvert PDF to JPG tool after converting kk-test-one-page.pdf: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Going back: PDF to JPG is not an undo', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PDF to JPG with kk-test-one-page.pdf.'},
+    'png-vs-pdf': {'file': 'png-vs-pdf-kuickkonvert-png-to-pdf.webp', 'alt': 'KuickKonvert PNG to PDF tool after converting kk-test-screenshot.png: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'What our test showed', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PNG to PDF with kk-test-screenshot.png.'},
+    'excel-vs-pdf': {'file': 'excel-vs-pdf-kuickkonvert-excel-to-pdf.webp', 'alt': 'KuickKonvert Excel to PDF tool after converting kk-test-sales.xlsx: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Before you send a spreadsheet as a PDF', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: Excel to PDF with kk-test-sales.xlsx.'},
+    'webp-vs-jpg-vs-png': {'file': 'webp-vs-jpg-vs-png-kuickkonvert-png-to-jpg.webp', 'alt': 'KuickKonvert PNG to JPG tool after converting kk-test-photo.png: the file list and the message “Done — your download has started.”', 'width': 888, 'height': 680, 'after': 'Converting WEBP to JPG: what happens to size', 'caption': 'Screenshot from our test on 16 December 2026, on our test copy of the site: PNG to JPG with kk-test-photo.png.'},
+    'convert-word-document-to-pdf-on-iphone': {'file': 'convert-word-document-to-pdf-on-iphone-kuickkonvert-iphone-test.webp', 'alt': 'Two screens from our iPhone test: the KuickKonvert Word to PDF page in Safari converting KK-iPhone-Test-Word-to-PDF.docx, and the converted PDF open on page 2 of 3, with its chart and page number', 'width': 792, 'height': 832, 'after': 'How do you convert a Word document with KuickKonvert on an iPhone?', 'caption': 'Screen recording from our test on 15 December 2026, iPhone 16 Pro Max, Safari. Other files on the phone are not shown.'},
+}
+R11_HOW_WE_TEST_SHOT = {'file': 'how-we-test-kuickkonvert-compress-pdf-test.webp', 'width': 888, 'height': 804, 'alt': 'KuickKonvert Compress PDF tool on our test copy after compressing kk-test-photo-scan.pdf on the Highest quality setting, with the message “Done — your download has started.”', 'caption': 'Screenshot from one of our test runs, 16 December 2026, on our test copy of the site: Compress PDF on the Highest quality setting.'}
+assert set(R11_GUIDE_SHOTS) == set(GUIDES_BY_SLUG), set(GUIDES_BY_SLUG) ^ set(R11_GUIDE_SHOTS)
+
+# ---- Dates (items 29, 37) --------------------------------------------------
+# Pages whose own content changes in R11: all 21 tool pages (item 11), every
+# guide (item 10 screenshot; some also text), home, /tools, /guides (new guide),
+# /about (A4, G2c-4, W-a, C6), /terms (W-b), /how-we-test (screenshot).
+# /privacy, /contact and /link-to-us do not change.
+for _t in TOOLS:
+    _t["lastmod"] = R11_DATE
+HOME_LASTMOD = R11_DATE
+for _k in ("about", "tools", "guides", "terms", "how-we-test"):
+    STATIC_LASTMOD[_k] = R11_DATE
+TERMS_UPDATED_TEXT = R11_DATE_TEXT
+for _g in GUIDES:
+    _g["updated"] = R11_DATE
+    _g["date_modified_iso"] = R11_DATETIME
+
+
+# =============================================================================
+# R11 additions (drafted 19 Dec 2026, FOR SHAHID'S APPROVAL - not yet approved)
+# One page per search intent + less repeated text across pages.
+# Rules kept: tool titles/H1s frozen; Copilot-cited guide bodies untouched;
+# no new figures (every number below is already on the site); copy rules.
+# =============================================================================
+_R11B_CITED = {"docx-vs-doc", "ppt-vs-pptx", "xls-vs-xlsx", "jpg-vs-png", "why-pdf-layout-shifts",
+               "pdf-to-excel-table-conversion-results", "pdf-compression-levels-explained",
+               "word-to-pdf-what-carries-over", "excel-to-pdf-fit-on-one-page"}
+
+
+def _r11b_section(slug, heading):
+    g = GUIDES_BY_SLUG[slug]
+    hit = [s for s in g["sections"] if s["heading"] == heading]
+    assert len(hit) == 1, (slug, heading)
+    return hit[0]
+
+
+def _r11b_rename(slug, old, new):
+    assert slug not in _R11B_CITED, slug
+    _r11b_section(slug, old)["heading"] = new
+    shot = R11_GUIDE_SHOTS.get(slug)
+    if shot and shot.get("after") == old:
+        shot["after"] = new
+
+
+def _r11b_drop(slug, heading, pointer):
+    """Remove a guide section that repeats a tool page's test table; add one
+    sentence pointing to that table to the section before it."""
+    assert slug not in _R11B_CITED, slug
+    g = GUIDES_BY_SLUG[slug]
+    idx = [s["heading"] for s in g["sections"]].index(heading)
+    assert idx > 0
+    g["sections"].pop(idx)
+    prev = g["sections"][idx - 1]
+    prev["paragraphs"] = list(prev.get("paragraphs", [])) + [pointer]
+
+
+# ---- B1. PDF or Word guide: the searched wording "PDF vs Word" -------------
+GUIDES_BY_SLUG["pdf-or-word-which-to-send"]["meta_description"] = (
+    "PDF vs Word: should you send a PDF or a Word file? When each is right, what changes when you "
+    "convert, and our test: a 6 MB Word file became a 1.8 MB PDF.")
+
+# ---- B2. Split guide: from "how to split" (owned by /tools/split-pdf) to
+#          "what to do with the split files" -------------------------------------
+_g = GUIDES_BY_SLUG["how-to-split-pdf-files"]
+_g["title"] = "After Splitting a PDF: Opening the Page Files on Windows, Mac, iPhone or Android"
+_g["seo_title"] = "Open Split PDF Pages on Any Device | KuickKonvert"
+_g["meta_description"] = ("What you get when you split a PDF, how to open the ZIP of page files on any phone or "
+                          "computer, and what splitting did to file size in our test.")
+_g["dek"] = ("Splitting a PDF with our [[split-pdf|Split PDF tool]] gives you one PDF per page, packed in a single "
+             "ZIP file. This guide is about what comes next: opening that ZIP on a computer or a phone, keeping "
+             "only the pages you need, and what splitting does to file size. The splitting runs on our server, so "
+             "there’s nothing to install. In our test (November 2026), a "
+             "10-page PDF of 1,250 KB split into ten files totalling 1,253 KB.")
+_s = _r11b_section("how-to-split-pdf-files", "Split a PDF online, from any browser")
+_s["heading"] = "What you get when you split a PDF"
+_s["paragraphs"] = ["[[split-pdf|Split PDF]] saves every page as its own PDF. A PDF with several pages comes "
+                    "back as one ZIP file: inside are the page files, numbered in page order, so page 3 of "
+                    "the original is the third file. Nothing is removed from a page when it is split."]
+_s["steps"] = ["Open the ZIP file; the next section shows how on each kind of device.",
+               "Find the page you need: the files are numbered in page order.",
+               "Delete the page files you don’t need, or join the ones you want with [[merge-pdf|Merge PDF]]."]
+R11_GUIDE_SHOTS["how-to-split-pdf-files"]["after"] = "What you get when you split a PDF"
+_r11b_drop("how-to-split-pdf-files", "What did our 26 November 2026 split tests show?",
+           "More dated split tests, from 26 November 2026, are on our [[split-pdf|Split PDF]] page.")
+
+# ---- B3. Split-and-rotate guide: rotating every page is a tool job (Rotate PDF);
+#          the guide keeps its own method - turning just ONE page --------------
+_g = GUIDES_BY_SLUG["split-and-rotate-pdf-pages"]
+_s = _r11b_section("split-and-rotate-pdf-pages", "How to rotate a PDF page and save it")
+_s["heading"] = "How to turn just one page of a PDF"
+_s["paragraphs"] = [
+    "[[rotate-pdf|Rotate PDF]] always turns every page and saves the result as a new PDF. If only one page of a "
+    "scan is sideways, use this split, rotate and merge method; our guide to "
+    "[[guide:merge-pdf-in-the-right-order|merging PDFs in the right order]] covers the last step in detail.",
+    "We tested it on page 2 of a three-page text document (November 2026). The result had three pages, page 2 "
+    "turned 90 degrees and the others unchanged, and page 2's text was still selectable. The file grew from "
+    "34 KB to 52 KB, because each separated page carries its own copy of the fonts, as explained above."]
+_s["steps"] = [
+    "Split the file with [[split-pdf|Split PDF]], so that every page is its own file.",
+    "Turn the sideways page’s file with [[rotate-pdf|Rotate PDF]].",
+    "Join all the page files in order with [[merge-pdf|Merge PDF]], and check every page before you delete "
+    "your original: your uploads and results are deleted from our server as soon as each conversion finishes."]
+_g["sections"] = [x for x in _g["sections"] if x["heading"] != "Rotating just one page"]
+_g["meta_description"] = ("Why split PDF pages can add up to more than the original, why rotating loses no "
+                          "quality, and how to turn just one page, with our test results.")
+_r11b_drop("split-and-rotate-pdf-pages", "What did our November 2026 split and rotate tests show?",
+           "Our dated test runs from 26 November 2026 are on the [[split-pdf|Split PDF]] and "
+           "[[rotate-pdf|Rotate PDF]] pages.")
+
+# ---- B4. Password guide: locking a file is a tool job (Protect PDF); the guide
+#          keeps its own how-to - sharing a protected PDF safely ----------------
+_s = _r11b_section("pdf-password-protection-explained", "How to password-protect a PDF, step by step")
+_s["heading"] = "How to share a password-protected PDF safely"
+_s["paragraphs"] = [
+    "Locking the file takes a minute on our [[protect-pdf|Protect PDF]] page. What decides whether it stays "
+    "private is how you choose and share the password. In our test (November 2026), protecting a three-page "
+    "document took it from 34.0 KB to 35.8 KB; opening it without the password failed, and with the password "
+    "it opened normally, with all three pages."]
+_s["steps"] = [
+    "Choose a password of at least 10 characters mixing upper-case letters, lower-case letters and digits (the "
+    "tool needs at least 4).",
+    "Open the protected file once yourself to check that the password works.",
+    "Send the password separately from the file, for example by phone or text message, never in the same email.",
+    "Ask the recipient to open the file in an up-to-date PDF reader and type the password when asked."]
+R11_GUIDE_SHOTS["pdf-password-protection-explained"]["after"] = "How to share a password-protected PDF safely"
+_r11b_drop("pdf-password-protection-explained", "What did our November 2026 Protect PDF tests show?",
+           "Our dated test runs from 26 November 2026, including a photo PDF and a password that was too short, "
+           "are on the [[protect-pdf|Protect PDF]] page.")
+
+# ---- B5. Email guide: from "reduce PDF size" (owned by /tools/compress-pdf)
+#          to "attachment limits and what to do" ------------------------------
+_g = GUIDES_BY_SLUG["reduce-pdf-size-for-email"]
+_g["title"] = "PDF Too Big to Email? Attachment Limits and What to Do (With Our Test Results)"
+_g["seo_title"] = "PDF Too Big to Email? Gmail & Outlook Limits | KuickKonvert"
+_g["meta_description"] = ("Gmail and Outlook attachment limits, which compression level suits scans, photos or "
+                          "text, and what to do when a PDF is still too big to send by email.")
+_g["dek"] = ("Gmail and Outlook.com stop at 25 MB of attachments, and the Outlook app can stop at 20 MB. If your "
+             "PDF is over the limit, a PDF made of scans or photos can usually be made much smaller with our "
+             "[[compress-pdf|Compress PDF tool]]; a PDF of typed text is normally small already, so the answer "
+             "there is a link or a split.")
+_s = _r11b_section("reduce-pdf-size-for-email", "Compress a PDF before you attach it")
+_s["paragraphs"] = ["You can do this from any browser, on a computer or a phone; the compression runs on our server. "
+                    "Compress the file on our [[compress-pdf|Compress PDF]] page, using the table below to pick "
+                    "a level, and look at the size of the downloaded file before you attach it. Open it once to "
+                    "check it still reads well."]
+_s["steps"] = ["Compare the file’s size with your email service’s limit, listed above.",
+               "If it is over, compress it on [[compress-pdf|Compress PDF]] at the level the table below suggests.",
+               "If it is still too big, use one of the options under “What if it is still too big?”."]
+
+# ---- B6. Photos guide: the "combine photos" query is owned by /tools/jpg-to-pdf;
+#          the guide keeps its own problem: the form's size limit --------------
+_g = GUIDES_BY_SLUG["photos-to-one-pdf-jpg-to-pdf-tips"]
+_g["title"] = "Photos into One PDF for a Form: Keeping It Under the Size Limit"
+_g["seo_title"] = "Photo PDF Too Big for a Form? Size Limits | KuickKonvert"
+_g["meta_description"] = ("Why a PDF of phone photos is often too big for an upload form, why compression may "
+                          "not help, and how resizing changed the size in our test.")
+
+# ---- B7. Remove guide test tables that repeat a tool page's table -----------
+_r11b_drop("merge-pdf-in-the-right-order", "What did our November 2026 merge tests show?",
+           "Our dated merge test runs from 26 November 2026 are on the [[merge-pdf|Merge PDF]] page.")
+_r11b_drop("powerpoint-to-pdf-and-back", "What did our November 2026 PowerPoint tests show?",
+           "Our dated test runs from 26 November 2026 are on the [[ppt-to-pdf|PPT to PDF]] and "
+           "[[pdf-to-ppt|PDF to PPT]] pages.")
+_r11b_drop("heic-to-jpg-on-windows", "What did our 26 November 2026 HEIC tests show?",
+           "Our single-photo test on the live site (26 November 2026) is on the [[heic-to-jpg|HEIC to JPG]] page.")
+
+# ---- B8. Headings that were word-for-word the same on similar guides ------
+for _slug, _old, _new in (
+        ("jpg-vs-pdf", "Which should you choose?", "JPG or PDF: which should you choose?"),
+        ("png-vs-pdf", "Which should you choose?", "PNG or PDF: which should you choose?"),
+        ("webp-vs-jpg-vs-png", "Which should you choose?", "WEBP, JPG or PNG: which should you choose?"),
+        ("pdf-or-word-which-to-send", "The quick answer", "PDF or Word: the quick answer"),
+        ("excel-vs-pdf", "The quick answer", "Excel or PDF: the quick answer"),
+        ("jpg-vs-jpeg", "What our test showed", "What our JPG and JPEG test showed"),
+        ("png-vs-pdf", "What our test showed", "What our PNG and PDF test showed"),
+        ("webp-vs-jpg-vs-png", "What our test showed", "What our WEBP, JPG and PNG test showed"),
+        ("pdf-or-word-which-to-send", "File size: what we measured", "PDF or Word file size: what we measured"),
+        ("pdf-to-word-text-vs-scanned", "What we measured", "What we measured with text and scanned PDFs"),
+        ("powerpoint-to-pdf-and-back", "What we measured", "What we measured in PowerPoint and PDF")):
+    _r11b_rename(_slug, _old, _new)
+
+# ---- B9. WEBP guide: the JPG-vs-PNG choice is owned by /guides/jpg-vs-png --
+_s = _r11b_section("webp-vs-jpg-vs-png", "WEBP, JPG or PNG: which should you choose?")
+_s["paragraphs"] = list(_s.get("paragraphs", [])) + [
+    "If WEBP is not an option and you are choosing only between JPG and PNG for a document, our "
+    "[[guide:jpg-vs-png|JPG vs PNG guide]] compares the two in more detail."]
+
+# ---- B10. Tool pages: step 2 for each device says something about THIS tool;
+#           the shared download-location line appears once per page ---------
+_R11B_STEP2 = {
+    "word-to-pdf": ("Press Convert, then open the PDF and compare its page count with your Word document.",
+                    "Tap Convert and open the PDF to check that headings and pictures sit where they did in Word.",
+                    "Tap Convert, then scroll through the PDF to check that no line has moved to the next page."),
+    "pdf-to-word": ("Press Convert, then open the DOCX in Word and check that the text can be edited.",
+                    "Tap Convert. To edit the DOCX on the phone, open it in the Word app.",
+                    "Tap Convert, then open the DOCX in Word or Google Docs to make your changes."),
+    "excel-to-pdf": ("Press Convert, then check that every column fits and the text is large enough to read.",
+                     "Tap Convert and zoom into the PDF to check that the smallest numbers are readable.",
+                     "Tap Convert, then check that each sheet you need is in the PDF; hidden sheets are left out."),
+    "pdf-to-excel": ("Press Convert, then open the XLSX: each PDF page is on its own sheet.",
+                     "Tap Convert. Open the XLSX in the Excel or Numbers app to check the columns.",
+                     "Tap Convert, then open the XLSX in Excel or Google Sheets and turn number columns into numbers."),
+    "ppt-to-pdf": ("Press Convert, then check that the PDF has one page for every visible slide.",
+                   "Tap Convert and swipe through the PDF: hidden slides and speaker notes are not included.",
+                   "Tap Convert, then check that the links on your slides still open from the PDF."),
+    "jpg-to-pdf": ("Press Convert, then check that the pages are in the order you wanted.",
+                   "Tap Convert. If the PDF is too big for a form, resize the photos first, as the fixes below explain.",
+                   "Tap Convert, then check the size of the PDF before you upload it."),
+    "png-to-pdf": ("Press Convert, then check the page order and how transparent areas look on the white page.",
+                   "Tap Convert and zoom in to check small text in your screenshots.",
+                   "Tap Convert, then open the PDF: each PNG is one page, sized from its pixels."),
+    "pdf-to-png": ("Press Convert. A one-page PDF gives one PNG; a longer PDF gives a ZIP with a PNG for each page.",
+                   "Tap Convert, then open the PNG, or the ZIP of page images, from the Files app.",
+                   "Tap Convert. Each page arrives at 300 DPI, so check the image size before you share it."),
+    "heic-to-jpg": ("Press Convert, then check that the photos are the right way up and still carry their dates.",
+                    "Tap Convert. The JPG copies have no GPS location, so you can share them without revealing where they were taken.",
+                    "Tap Convert, then open the JPGs: they keep the date taken and the camera name from the HEIC."),
+    "webp-to-jpg": ("Press Convert. Expect the JPG to be larger than the WEBP; that is normal.",
+                    "Tap Convert. An animated WEBP comes back as a still JPG of its first frame.",
+                    "Tap Convert, then upload the JPG to the form or app that refused the WEBP."),
+    "png-to-jpg": ("Press Convert, then compare the sizes: photos shrink, but screenshots can grow.",
+                   "Tap Convert. Transparent areas of the PNG are filled with white in the JPG.",
+                   "Tap Convert, then check that a converted screenshot or logo still looks sharp enough."),
+    "jpg-to-png": ("Press Convert. The PNG is usually several times larger than the JPG photo.",
+                   "Tap Convert. The background stays as it was; converting doesn’t make it transparent.",
+                   "Tap Convert, then use the PNG in the app or form that asked for one."),
+    "merge-pdf": ("Press Convert, then flip through the merged PDF to check the order.",
+                  "Tap Convert. If the order is wrong, remove the files and add them again one by one.",
+                  "Tap Convert, then check that every page is there; bookmarks are not kept."),
+    "compress-pdf": ("Press Convert, then compare the new size with the original before you send it.",
+                     "Tap Convert. A text-only PDF may not shrink; then you get your original back.",
+                     "Tap Convert, then open the PDF to check that pictures are still clear enough at the level you chose."),
+}
+_R11B_SAVED = ("Your browser saves the result in its Downloads folder; on an iPhone or iPad, Safari puts it in "
+               "the Files app, under Downloads.")
+_R11B_ZIP = {
+    "pdf-to-png": "A PDF with several pages comes back as one ZIP of PNG images.",
+    "heic-to-jpg": "Several HEIC photos come back as one ZIP of JPGs.",
+    "webp-to-jpg": "Several WEBP images come back as one ZIP of JPGs.",
+    "png-to-jpg": "Several PNG images come back as one ZIP of JPGs.",
+    "jpg-to-png": "Several JPG photos come back as one ZIP of PNGs.",
+}
+assert set(_R11B_STEP2) == {t["slug"] for t in TOOLS if t.get("device_steps")}
+for _slug, (_pc, _ios, _and) in _R11B_STEP2.items():
+    _ds = TOOLS_BY_SLUG[_slug]["device_steps"]
+    _new = []
+    for (_label, _steps), _step2 in zip(_ds["devices"], (_pc, _ios, _and)):
+        _new.append((_label, [_steps[0], _step2]))
+    _ds["devices"] = _new
+    _note = _R11B_SAVED
+    if _slug in _R11B_ZIP:
+        _note = (_R11B_ZIP[_slug] + " " + _R11B_SAVED + " To open the ZIP on a phone or computer, see "
+                 "[[guide:how-to-split-pdf-files|our guide to opening split files]].")
+    _ds["note"] = _note
+
+# ---- B11. Troubleshooting lines that were identical on several tool pages --
+def _r11b_fix(slug, old, new):
+    fixes = TOOLS_BY_SLUG[slug]["troubleshooting"]["fixes"]
+    for i, (q, a) in enumerate(fixes):
+        if a == old:
+            fixes[i] = (q, new)
+            return
+    raise AssertionError((slug, old[:50]))
+
+
+_B20 = "Convert them in batches of 20, up to 50 MB per batch."
+_r11b_fix("heic-to-jpg", _B20, "Do them in rounds of 20 photos, with up to 50 MB of HEIC files per round.")
+_r11b_fix("webp-to-jpg", _B20, "Split them into groups of 20 or fewer WEBP images, up to 50 MB per group.")
+_r11b_fix("png-to-jpg", _B20, "Convert 20 PNGs at a time; each group of uploads can be up to 50 MB.")
+_r11b_fix("jpg-to-png", _B20, "Convert 20 JPGs at a time, and fewer if the PNG copies would pass 150 MB together.")
+_PW = "Open it with its password in your PDF reader, save or print a copy without a password, and upload that copy."
+_r11b_fix("pdf-to-word", _PW, "Unlock it first: open it with its password in your PDF reader, save a copy "
+                              "without the password, and convert that copy to Word.")
+_r11b_fix("pdf-to-png", _PW, "Make an unprotected copy first (open the PDF with its password and save or print "
+                             "it without one), then turn that copy’s pages into PNGs.")
+_r11b_fix("compress-pdf", _PW, "Remove the password first: open the file with it, save a copy without "
+                               "protection, then compress that copy.")
+_r11b_fix("merge-pdf", "Open it with its password in your PDF reader, save or print a copy without a password, "
+                       "and add that copy.",
+          "Save an unprotected copy of that file from your PDF reader, then add the copy to the merge list.")
+_r11b_fix("png-to-pdf", "Pages follow the file list, and new files are added to its end. Remove the files and add "
+                        "them again one at a time, in the order you want.",
+          "The PDF uses the order of the file list, and files you add later go to the end. Clear the list and "
+          "add the screenshots again in the order you want.")
+
+# ---- B12. Short, descriptive link labels for guide links in lists ("Related
+#           guides", "Guides for {Tool}", home teaser, guide picker). The guide's
+#           own title and H1 do not change. -------------------------------------
+_R11B_LINK_LABELS = {
+    "docx-vs-doc": "DOC vs DOCX explained",
+    "why-pdf-layout-shifts": "Why PDF layout shifts",
+    "pdf-compression-levels-explained": "PDF compression levels compared",
+    "jpg-vs-png": "JPG vs PNG for documents",
+    "merge-pdf-in-the-right-order": "Merging PDFs in order",
+    "pdf-password-protection-explained": "What PDF encryption protects",
+    "excel-to-pdf-fit-on-one-page": "One-page Excel PDFs",
+    "pdf-to-excel-table-conversion-results": "PDF tables to Excel, tested",
+    "photos-to-one-pdf-jpg-to-pdf-tips": "Photo PDFs under size limits",
+    "pdf-to-word-text-vs-scanned": "Text vs scanned PDFs",
+    "powerpoint-to-pdf-and-back": "PowerPoint and PDF, both ways",
+    "watermark-pdf-what-it-protects": "What a PDF watermark protects",
+    "split-and-rotate-pdf-pages": "What splitting and rotating change",
+    "word-to-pdf-what-carries-over": "What carries over to PDF",
+    "what-is-a-heic-file": "What is a HEIC file?",
+    "location-data-in-photos": "Location data in photos",
+    "what-is-a-webp-image": "What is a WEBP image?",
+    "submitting-coursework-as-a-pdf": "Coursework PDF checklist",
+    "what-happens-to-your-file": "What happens to your file",
+    "xls-vs-xlsx": "XLS vs XLSX explained",
+    "ppt-vs-pptx": "PPT vs PPTX explained",
+    "pdf-or-word-which-to-send": "PDF vs Word: which to send",
+    "how-to-split-pdf-files": "Opening split PDF files",
+    "heic-to-jpg-on-windows": "HEIC to JPG on Windows",
+    "reduce-pdf-size-for-email": "Email attachment limits for PDFs",
+    "jpg-vs-jpeg": "JPG vs JPEG",
+    "jpg-vs-pdf": "JPG vs PDF for uploads",
+    "png-vs-pdf": "PNG vs PDF for screenshots",
+    "excel-vs-pdf": "Excel vs PDF: which to send",
+    "webp-vs-jpg-vs-png": "WEBP vs JPG vs PNG",
+    "convert-word-document-to-pdf-on-iphone": "Word to PDF on iPhone",
+}
+assert set(_R11B_LINK_LABELS) == set(GUIDES_BY_SLUG)
+assert len(set(_R11B_LINK_LABELS.values())) == len(_R11B_LINK_LABELS)
+for _slug, _lab in _R11B_LINK_LABELS.items():
+    GUIDES_BY_SLUG[_slug]["link_label"] = _lab
+
+# ---- B13. Step 1 on the three tools whose step 1 was word-for-word the same --
+_R11B_STEP1 = {
+    "pdf-to-word": ("Click Choose file and select the PDF you want to edit in Word, or drag it onto the box.",
+                    "In Safari, tap Choose file and pick the PDF you need as a Word document from the Files app.",
+                    "In Chrome, tap Choose file and pick the PDF you want to turn into a Word file."),
+    "pdf-to-excel": ("Click Choose file and select the PDF that holds your table, or drag it onto the box.",
+                     "In Safari, tap Choose file and pick the PDF with the table from the Files app.",
+                     "In Chrome, tap Choose file and pick the PDF with the table from your files."),
+    "pdf-to-png": ("Click Choose file and select the PDF whose pages you want as PNG images, or drag it onto the box.",
+                   "In Safari, tap Choose file and pick the PDF from the Files app; every page becomes a PNG.",
+                   "In Chrome, tap Choose file and pick the PDF whose pages you need as images."),
+}
+for _slug, _firsts in _R11B_STEP1.items():
+    _ds = TOOLS_BY_SLUG[_slug]["device_steps"]
+    _ds["devices"] = [(_label, [_first] + list(_steps[1:]))
+                      for (_label, _steps), _first in zip(_ds["devices"], _firsts)]
+
+# ---- R11 research additions (drafted 19 Dec 2026 from the GSC + Google top-3
+#      study; FOR SHAHID'S APPROVAL). Each answers a Google "People also ask"
+#      question the page did not answer. No new figures; copy rules kept. ------
+
+# S1. Compress PDF: "How to compress a 300 MB / 1.5 GB PDF" (People also ask)
+TOOLS_BY_SLUG["compress-pdf"]["faq"].append((
+    "Can I compress a PDF that is bigger than 50 MB?",
+    "Not here: each upload is limited to 50 MB, so a larger PDF can’t be uploaded. If you made the PDF "
+    "yourself, save it again from the program that created it with smaller pictures, then compress that copy."))
+
+# S2. Excel to PDF: "How do I export only one sheet of Excel as a PDF?"
+TOOLS_BY_SLUG["excel-to-pdf"]["faq"].append((
+    "Can I convert just one sheet of a workbook?",
+    "The tool converts the whole workbook, not a chosen sheet. To get one sheet, save a copy of the workbook "
+    "that holds only that sheet and convert the copy. In Excel itself, Save As PDF has an Options button "
+    "where “Publish what” lets you choose which part of the workbook to include."))
+
+# S3. Merge PDF: "merge and convert" (103 impressions) - the answer already
+#     exists; move it to the top of the FAQ instead of repeating it.
+_f = TOOLS_BY_SLUG["merge-pdf"]["faq"]
+_i = [q for q, a in _f].index("Can I merge Word files or images with my PDFs?")
+_f.insert(0, _f.pop(_i))
+
+# S4. Password guide: "How can I unlock a password-protected PDF for free?"
+_s = _r11b_section("pdf-password-protection-explained", "Good practice for protecting a PDF")
+_s["paragraphs"].insert(3, (
+    "We don’t have a tool that removes a password from a PDF. If you set the password yourself, open the "
+    "file with it in your PDF app and use that app’s own option to save a copy without a password."))
+
+# S5. Split-and-rotate guide: "Why is my PDF not rotating?"
+_s = _r11b_section("split-and-rotate-pdf-pages", "What Rotate PDF does — and why it loses no quality")
+_s["paragraphs"].append(
+    "If a page turned on your screen but opens sideways again later, the app probably turned only its view of "
+    "the page, not the file. Rotate PDF changes the rotation setting saved in the file, so open the "
+    "downloaded copy once to check it opens the right way up.")
+
+# S6. Split guide: "How can I split a PDF into two separate PDF files?"
+_s = _r11b_section("how-to-split-pdf-files", "How do you keep only the pages you want?")
+_s["paragraphs"].insert(1, (
+    "To cut a 10-page PDF into two parts, for example pages 1 to 5 and 6 to 10, split it, then merge "
+    "page-001 to page-005 into one PDF and page-006 to page-010 into another."))
+
+# S7. "Are online file converters safe?" (4 People-also-ask questions; top
+#     results: FBI, Kaspersky, Bitdefender). New section, primary source cited.
+_g = GUIDES_BY_SLUG["what-happens-to-your-file"]
+_idx = [x["heading"] for x in _g["sections"]].index("What this means for you")
+_g["sections"].insert(_idx + 1, {
+    "heading": "How to check any online converter before you use it",
+    "paragraphs": [
+        "On 7 March 2025 the FBI’s Denver field office warned that criminals use free online converter sites "
+        "to spread malware: the site does the conversion, but the file you download can carry hidden "
+        "malicious software, and the site can collect personal details, banking information and passwords "
+        "from the files you upload.",
+        "The FBI’s advice is to keep your virus scanner up to date and to scan any file you receive before "
+        "you open it, and to report a scam at ic3.gov.",
+        "What to expect from us: every KuickKonvert result is the type of file you asked for (a PDF, Word, "
+        "Excel, PowerPoint, JPG or PNG file, or a ZIP of several), and nothing on KuickKonvert asks you to "
+        "install a program. If a download from any converter is a program file, such as one ending in .exe, "
+        "don’t open it."],
+})
+
+# S8. Watermark guide: "How do I create a transparent watermark in PDF?"
+_s = _r11b_section("watermark-pdf-what-it-protects", "What our Watermark PDF tool adds")
+_s["paragraphs"][0] = _s["paragraphs"][0].replace(
+    "in bold grey letters that are 35% opaque,", "in bold grey, see-through letters (35% opaque),")
+assert "see-through" in _s["paragraphs"][0]
+
+# S9. WEBP guide: "What are the disadvantages of WebP?" - answered already;
+#     the heading now says so.
+_r11b_rename("what-is-a-webp-image", "Why do you keep running into it, and why won’t it open?",
+             "WEBP’s main drawback: why won’t it open everywhere?")
+
+# ---- R11 (19 Dec 2026, later): keyword-check leftover brought forward from R12 —
+#      the coursework guide uses the searched word "assignment" once in its opening.
+_g = GUIDES_BY_SLUG["submitting-coursework-as-a-pdf"]
+assert _g["dek"].startswith("To submit coursework as a PDF,")
+_g["dek"] = _g["dek"].replace("To submit coursework as a PDF,", "To submit coursework or an assignment as a PDF,", 1)
+
+# =============================================================================
+# R11 every-page-under-15% pass (19 Dec 2026, Shahid: "P2 every page under 15% Yes")
+# Device steps: the generic "tap Choose file / drag it onto the box" lines that
+# were near-identical on 14 tool pages move into ONE shared tip shown on all 21
+# tool pages (templates/tool.html); each device keeps only what is specific to
+# this tool. Same facts as before; nothing new is claimed.
+# =============================================================================
+_P2_DEVICES = {
+    "word-to-pdf": [
+        "Select the .doc or .docx file and press Convert, then compare the PDF’s page count with your Word document.",
+        "Word documents saved on an iPhone usually sit in the Files app. Open the finished PDF to check that headings and pictures are where they were in Word.",
+        "Scroll through the finished PDF to check that no line has moved onto the next page."],
+    "pdf-to-word": [
+        "Select the PDF you want to edit, press Convert, then open the DOCX in Word and check that the text can be edited.",
+        "Pick the PDF from the Files app. To edit the DOCX on the phone, open it in the Word app.",
+        "Open the DOCX in Word or Google Docs to make your changes."],
+    "excel-to-pdf": [
+        "Select the .xls or .xlsx workbook, press Convert, then check that every column fits and the text is large enough to read.",
+        "Pick the workbook from the Files app, then zoom into the PDF to check that the smallest numbers are readable.",
+        "Check that each sheet you need is in the PDF; hidden sheets are left out."],
+    "pdf-to-excel": [
+        "Select the PDF that holds your table and press Convert. In the XLSX, each PDF page is on its own sheet.",
+        "Pick the PDF with the table from the Files app, then open the XLSX in the Excel or Numbers app to check the columns.",
+        "Open the XLSX in Excel or Google Sheets and turn number columns stored as text into numbers."],
+    "ppt-to-pdf": [
+        "Select the .ppt or .pptx presentation, press Convert, then check that the PDF has one page for every visible slide.",
+        "Pick the presentation from the Files app and swipe through the PDF: hidden slides and speaker notes are not included.",
+        "Check that the links on your slides still open from the PDF."],
+    "jpg-to-pdf": [
+        "Hold Ctrl (Cmd on a Mac) to select several JPG or PNG images at once; each becomes a page, in the order of the file list.",
+        "Photos can come straight from your photo library. If the PDF is too big for a form, resize the photos first, as the fixes below explain.",
+        "Look at the size of the PDF before you upload it to a form."],
+    "png-to-pdf": [
+        "Select several PNG images with Ctrl (Cmd on a Mac); the page order follows the file list. Check how transparent areas look on the white page.",
+        "Screenshots can come straight from your photo library. Zoom in to check small text in them.",
+        "Open the PDF: each PNG is one page, sized from its pixels."],
+    "pdf-to-png": [
+        "Select the PDF whose pages you want as PNG images. A one-page PDF gives one PNG; a longer PDF gives a ZIP with a PNG for each page.",
+        "Every page becomes a PNG. Open the PNG, or the ZIP of page images, from the Files app.",
+        "Each page arrives at 300 DPI, so check the image size before you share it."],
+    "heic-to-jpg": [
+        "Select up to 20 HEIC photos at once, then check that the JPGs are the right way up and still carry their dates.",
+        "Pick the photos from your photo library or the Files app. The JPG copies have no GPS location, so you can share them without revealing where they were taken.",
+        "The JPGs keep the date taken and the camera name from the HEIC photos."],
+    "webp-to-jpg": [
+        "Select up to 20 WEBP images at once. Expect each JPG to be larger than its WEBP; that is normal.",
+        "WEBP files you saved from a website are usually in the Files app. An animated WEBP comes back as a still JPG of its first frame.",
+        "Upload the JPG to the form or app that refused the WEBP."],
+    "png-to-jpg": [
+        "Select up to 20 PNG images at once, then compare the sizes: photos shrink, but screenshots can grow.",
+        "Transparent areas of each PNG are filled with white in the JPG.",
+        "Check that a converted screenshot or logo still looks sharp enough."],
+    "jpg-to-png": [
+        "Select up to 20 JPG photos at once. Each PNG is usually several times larger than the JPG it came from.",
+        "The background stays as it was; converting doesn’t make it transparent.",
+        "Use the PNG in the app or form that asked for one."],
+    "merge-pdf": [
+        "Select two or more PDFs; the merged file follows the order of the file list. Flip through it afterwards to check that order.",
+        "Add the PDFs from the Files app one at a time if the order matters. If it comes out wrong, remove the files and add them again one by one.",
+        "Check that every page is there; bookmarks are not kept."],
+    "compress-pdf": [
+        "Choose a compression level before you press Convert, then compare the new size with the original before you send it.",
+        "Pick the PDF in the Files app and choose a level. A text-only PDF may not shrink; then you get your original back.",
+        "Open the compressed PDF to check that pictures are still clear enough at the level you chose."],
+}
+for _slug, _lines in _P2_DEVICES.items():
+    _ds = TOOLS_BY_SLUG[_slug]["device_steps"]
+    assert [l for l, _ in _ds["devices"]] == ["On a Windows PC or a Mac", "On an iPhone or iPad", "On an Android phone"], _slug
+    _ds["devices"] = [(_lab, [_line]) for (_lab, _), _line in zip(_ds["devices"], _lines)]
+    # The download-location sentence is now in the shared tip; a ZIP note stays per tool.
+    if _ds.get("note"):
+        _ds["note"] = _ds["note"].replace(
+            " Your browser saves the result in its Downloads folder; on an iPhone or iPad, Safari puts it in the Files app, under Downloads.", "").replace(
+            "Your browser saves the result in its Downloads folder; on an iPhone or iPad, Safari puts it in the Files app, under Downloads.", "").strip() or None
+
+# At-a-glance "Limits" rows: same limits, worded for each tool, so sibling tools
+# no longer share whole phrases (facts unchanged; checked against converters/ and app.py).
+_P2_LIMITS = {
+    "pdf-to-word": "Up to 200 pages; scanned PDFs: up to 10 pages, as pictures (no OCR); unlock a password-protected PDF before converting it",
+    "pdf-to-excel": "Up to 200 pages; no OCR, so scanned pages have no tables to extract; tables in a locked PDF can’t be read until you remove its password",
+    "pdf-to-ppt": "Up to 50 pages at a time; each slide is a picture of the page; a PDF that asks for a password must be unlocked first",
+    "pdf-to-jpg": "Up to 50 pages per conversion; PDFs that ask for a password to open have to be unlocked before you convert them",
+    "pdf-to-png": "50 pages at most per PDF; if the PDF asks for a password when it opens, remove the password first",
+    "heic-to-jpg": "Up to 20 HEIC photos per batch, each up to 65 megapixels; the JPGs from one batch can total up to 150 MB",
+    "webp-to-jpg": "20 WEBP images at a time at most; each image up to 65 megapixels; a batch can produce up to 150 MB of JPGs",
+    "png-to-jpg": "Batches of up to 20 PNG images; no single image over 65 megapixels; 150 MB of JPG output per batch at most",
+    "jpg-to-png": "Up to 20 JPG photos per batch (65 megapixels each at most); PNG copies are large, so one batch can return up to 150 MB",
+    "merge-pdf": "At least 2 PDFs; no fixed number within the 50 MB upload; a PDF locked with an open password can’t be merged until it is unlocked",
+    "split-pdf": "Every page is split (no page-range option); a password-protected PDF has to be unlocked before splitting",
+    "compress-pdf": "No exact target size; a text-only PDF may not get smaller; remove an open password before compressing",
+    "rotate-pdf": "Every page is turned together, by 90, 180 or 270 degrees; a locked PDF must have its open password removed first",
+    "watermark-pdf": "Up to 120 characters of text, on every page; PDFs protected with an open password need unlocking before stamping",
+    "protect-pdf": "Password of at least 4 characters; a PDF that is already password-protected can’t be protected again until it is unlocked",
+}
+for _slug, _txt in _P2_LIMITS.items():
+    TOOLS_BY_SLUG[_slug]["limits"] = _txt
+
+# Tool-page test figure: same facts, with the date moved to the end, so the
+# 21 tool pages (and home, /about, /tools, which quote some of them) no longer
+# open the sentence with the same words. pdf-to-jpg's stray dash is fixed.
+for _t in TOOLS:
+    _f = _t.get("r10_figure") or ""
+    _pre = "In our live test on 26 November 2026, "
+    if _f.startswith(_pre) and _f.endswith("."):
+        _body = _f[len(_pre):-1].replace(" — an A4 page at 300 DPI —", " (an A4 page at 300 DPI)")
+        _t["r10_figure"] = _body[0].upper() + _body[1:] + " (live test, 26 November 2026)."
+assert all("live test, 26 November 2026)" in _t["r10_figure"] for _t in TOOLS)
+
+# /tools limits-and-tests table: a compact summary written for the hub, so it no
+# longer repeats each tool page's own limits sentence and test row word for word.
+# Facts are the same as on the tool pages (limits rows and first test row).
+TOOLS_HUB_SUMMARY = {
+    "word-to-pdf": ("1 file; no Word password", "36.1 KB .docx (3 pages) → 41.2 KB PDF"),
+    "pdf-to-word": ("200 pages; scans: 10 pages, as pictures", "4.1 KB PDF → 37.4 KB DOCX, 828 editable words"),
+    "doc-to-docx": ("1 file at a time", "33.5 KB .doc → 8.8 KB DOCX"),
+    "excel-to-pdf": ("1 workbook; values, not formulas; hidden sheets dropped", "5.9 KB, 2 sheets → 38.8 KB PDF"),
+    "pdf-to-excel": ("200 pages; no OCR", "2.5 KB statement → 5.4 KB XLSX, 85 cells"),
+    "ppt-to-pdf": ("1 file; no hidden slides or notes", "39.9 KB, 5 slides → 29.0 KB PDF"),
+    "pdf-to-ppt": ("50 pages; slides are page pictures", "4.1 KB PDF → 780.8 KB PPTX"),
+    "jpg-to-pdf": ("JPG and PNG; any number within 50 MB", "3 photos, 1,415.0 KB → 1,434.2 KB PDF"),
+    "png-to-pdf": ("PNG only; any number within 50 MB", "83.1 KB screenshot → 84.5 KB PDF"),
+    "pdf-to-jpg": ("50 pages", "1.9 KB PDF → 511.0 KB JPG at 300 DPI"),
+    "pdf-to-png": ("50 pages", "1.9 KB PDF → 275.2 KB PNG at 300 DPI"),
+    "heic-to-jpg": ("20 photos, 65 MP each, 150 MB out", "2,774.9 KB HEIC → 1,848.1 KB JPG"),
+    "webp-to-jpg": ("20 images, 65 MP each, 150 MB out", "156.4 KB WEBP → 422.9 KB JPG"),
+    "png-to-jpg": ("20 images, 65 MP each, 150 MB out", "2,930.0 KB PNG → 459.8 KB JPG"),
+    "jpg-to-png": ("20 photos, 65 MP each, 150 MB out", "472.3 KB JPG → 2,805.4 KB PNG"),
+    "merge-pdf": ("2 or more PDFs within 50 MB", "3 PDFs, 10 pages in all → 10.4 KB PDF"),
+    "split-pdf": ("every page; no page ranges", "5.4 KB, 5 pages → 5 PDFs in a 5.1 KB ZIP"),
+    "compress-pdf": ("no exact target size", "1,023.1 KB photo PDF → 32.3 KB"),
+    "rotate-pdf": ("all pages; 90, 180 or 270°", "1,023.1 KB → 1,022.5 KB, image data unchanged"),
+    "watermark-pdf": ("120 characters, every page", "4.1 KB → 11.4 KB with CONFIDENTIAL on 3 pages"),
+    "protect-pdf": ("password of 4+ characters", "4.1 KB → 4.7 KB, 256-bit AES"),
+}
+assert set(TOOLS_HUB_SUMMARY) == set(TOOLS_BY_SLUG)
+for _s, (_lim, _test) in TOOLS_HUB_SUMMARY.items():
+    TOOLS_BY_SLUG[_s]["hub_limits"], TOOLS_BY_SLUG[_s]["hub_test"] = _lim, _test
+
+# Shared sentences between sibling tool pages, reworded on one side (same facts).
+def _p2_sub(slug, old, new):
+    t = TOOLS_BY_SLUG[slug]
+    hits = 0
+    if old in (t.get("intro") or ""):
+        t["intro"] = t["intro"].replace(old, new); hits += 1
+    if old in (t.get("good_to_know") or ""):
+        t["good_to_know"] = t["good_to_know"].replace(old, new); hits += 1
+    t["faq"] = [(q, a.replace(old, new)) if old in a else (q, a) for q, a in t.get("faq", [])]
+    hits += sum(1 for q, a in TOOLS_BY_SLUG[slug]["faq"] if new in a and old not in a and new != old) and 0
+    if t.get("troubleshooting"):
+        fx = t["troubleshooting"]["fixes"]
+        t["troubleshooting"]["fixes"] = [(p, f.replace(old, new)) for p, f in fx]
+    t["use_cases"] = [u.replace(old, new) for u in t.get("use_cases", [])]
+    blob = " ".join([t.get("intro") or "", t.get("good_to_know") or ""] + [a for _, a in t["faq"]]
+                    + [f for _, f in (t.get("troubleshooting") or {}).get("fixes", [])] + t["use_cases"])
+    assert new in blob and old not in blob, (slug, old)
+
+for _slug, _old, _new in [
+    ("pdf-to-ppt", "Up to 50 pages can be converted at a time; for a longer PDF, split it with",
+     "A deck can be made from at most 50 pages; to turn a longer PDF into slides, cut it up first with"),
+    ("pdf-to-png", "Up to 50 pages can be converted at a time; for a longer PDF, split it with",
+     "Each conversion handles 50 pages at most, so break a longer PDF into parts with"),
+    ("word-to-pdf", "Uploads can be up to 50MB, and fair-use limits apply to how many conversions can run per minute.",
+     "A Word file of up to 50MB can be uploaded; to keep the service free for everyone, fair-use limits cap how many conversions each visitor runs per minute."),
+    ("excel-to-pdf", "Uploads can be up to 50MB, which covers the vast majority of spreadsheets, and fair-use limits apply to how many conversions can run per minute.",
+     "A workbook can be up to 50MB, which covers the vast majority of spreadsheets; fair-use limits cap the number of conversions per minute."),
+    ("ppt-to-pdf", "A font we don’t have was replaced.", "Your slides use a font our server doesn’t have, so a substitute was used."),
+    ("merge-pdf", "Remove the files and re-add them in your preferred order if needed.",
+     "To change the order, take the files out and add them back in the sequence you want."),
+    ("merge-pdf", "Remove the files and add them again one at a time, in the order you want.",
+     "Take them out and add them back one by one, first file first."),
+    ("heic-to-jpg", "Photos up to 65 megapixels are supported.",
+     "Each photo can be up to 65 megapixels."),
+    ("png-to-jpg", "Up to 20 at a time, with a combined upload of up to 50 MB.",
+     "As many as 20 PNGs per batch, as long as together they stay within 50 MB."),
+    ("webp-to-jpg", "Then it doesn’t need converting: it already opens anywhere a JPG is accepted.",
+     "That file is a JPG already, so any form or app that takes JPGs will accept it as it is."),
+    ("png-to-pdf", "The limit is 50 MB for all files together. Convert the images in smaller groups, then join the PDFs with",
+     "All the PNGs in one upload count toward 50 MB. Make two or more smaller PDFs and combine them afterwards with"),
+    ("pdf-to-png", "A single-page PDF downloads as one PNG; a multi-page PDF downloads as a ZIP file containing one PNG per page.",
+     "You get one PNG for a one-page PDF, and a ZIP holding a PNG of every page for anything longer."),
+    ("png-to-jpg", "Each image is saved as a high-quality JPG (quality 90) at full size.",
+     "Every PNG becomes a full-size JPG at quality 90."),
+    ("webp-to-jpg", "Location (GPS) details are removed if the image has any; the date taken and the camera make and model are kept.",
+     "If a WEBP carries GPS details, they are dropped; its date and camera details stay."),
+    ("webp-to-jpg", "They become white, because JPG doesn’t support transparency.",
+     "They turn white: the JPG format has no way to store see-through pixels."),
+    ("rotate-pdf", "The rotation runs on our server; nothing is installed on your device.",
+     "Our server turns the pages, so there is no app to add to your phone or computer."),
+    ("merge-pdf", "There’s no fixed file-count limit, but the combined upload must stay under the 50MB size limit.",
+     "You can add as many PDFs as you like, provided all of them together come to 50MB or less."),
+    ("excel-to-pdf", "Archiving a finished spreadsheet in a format that won’t change if formulas are later edited.",
+     "Keeping a record of the figures as they stood on a given day, even if the workbook changes afterwards."),
+    ("jpg-to-pdf", "Pages follow the file list, and new files are added to its end.",
+     "The PDF follows the file list from top to bottom, and anything you add later goes to the bottom."),
+    ("jpg-to-pdf", "The limit is 50 MB for all photos together. Convert them in smaller groups, then join the PDFs with",
+     "All the photos in one upload count toward 50 MB. Turn them into a few smaller PDFs, then put those together with"),
+]:
+    _p2_sub(_slug, _old, _new)
+
+# Font-substitution explanation: said in full once per tool page (Good to know)
+# and on the layout guide; elsewhere it points there instead of repeating it.
+for _slug, _old, _new in [
+    ("word-to-pdf", "The main exception is font substitution (see \"Good to know\" above): fonts other than Calibri, Cambria, Arial, Times New Roman and Courier New can make text rewrap.",
+     "The main exception is font substitution (see \"Good to know\" above): only the five common Office fonts listed there keep their exact line breaks."),
+    ("word-to-pdf", "A font we don’t have was replaced. Calibri, Cambria, Arial, Times New Roman and Courier New get look-alikes with the same letter widths; other fonts, such as Aptos, don’t, and in our test (October 2026) a document in Aptos grew from four pages to five. Use one of those common fonts if the page count matters.",
+     "Your document uses a font our server doesn’t have, and its stand-in has different letter widths: in our October 2026 test a document in Aptos grew from four pages to five. Switch to one of the fonts named under Good to know if the page count matters."),
+    ("ppt-to-pdf", "As with other Office conversions, a font we don’t have installed is substituted: Calibri, Cambria, Arial, Times New Roman and Courier New get metric-compatible replacements, while other fonts (such as Aptos) are replaced by fonts with different letter widths, which can make text rewrap on text-heavy slides.",
+     "Fonts behave as in our Word to PDF tool: Calibri, Cambria, Arial, Times New Roman or Courier New on a slide are drawn with stand-ins of the same width, while other fonts, such as Aptos, get substitutes with different widths, so text on busy slides can wrap differently."),
+    ("ppt-to-pdf", "Not always. If your presentation uses a font we don’t have, a substitute is used: for Calibri, Cambria, Arial, Times New Roman and Courier New it has the same letter widths, so the layout stays intact; other fonts can make text rewrap or look different.",
+     "Not always. Slides set in the five common Office fonts keep their layout; any other font is replaced by one with different letter widths, so text can rewrap or look different."),
+    ("ppt-to-pdf", "Calibri, Cambria, Arial, Times New Roman and Courier New get look-alikes with the same letter widths; other fonts, such as Aptos, can wrap differently.",
+     "Only the common Office fonts have same-width stand-ins; text in Aptos or similar fonts can wrap differently."),
+    ("jpg-to-pdf", "You upload from your browser, the PDF is built on our server, and your files are deleted as soon as the conversion finishes.",
+     "You upload from your browser, the PDF is built on our server, and both your photos and the PDF are removed from the server once the job is done."),
+]:
+    _p2_sub(_slug, _old, _new)
+
+
+# ---- P2 (19 Dec 2026): guides under 15% repeated text ---------------------
+# Shahid, 19 Dec: "No fixed rules improve what ever can be improved in this R11"
+# and "every page under 15%. Yes". Titles, H1s, meta descriptions and the first
+# two sentences of each guide are kept; sentences that sibling guides shared
+# word for word are reworded on one side, with the same facts.
+def _p2g_slots(g):
+    yield g, "dek"
+    for s in g["sections"]:
+        yield s, "heading"
+        for k in ("paragraphs", "steps"):
+            for i in range(len(s.get(k) or [])):
+                yield s[k], i
+        tb = s.get("table")
+        if tb:
+            for k in ("caption", "note"):
+                if tb.get(k):
+                    yield tb, k
+            for i in range(len(tb.get("headers") or [])):
+                yield tb["headers"], i
+            for row in tb.get("rows") or []:
+                for i in range(len(row)):
+                    yield row, i
+
+
+def _p2g(slug, old, new):
+    hits = [(o, k) for o, k in _p2g_slots(GUIDES_BY_SLUG[slug]) if isinstance(o[k], str) and old in o[k]]
+    assert len(hits) == 1, ("P2 guide text", slug, old[:60], len(hits))
+    o, k = hits[0]
+    o[k] = o[k].replace(old, new, 1)
+
+
+# Screenshot captions: the variable part first, then one credit line that is
+# identical on every guide (so it reads as a standard credit, not page text).
+_P2_CAP_OLD = "Screenshot from our test on 16 December 2026, on our test copy of the site: "
+_P2_CAP_NEW = " Screenshot from our test copy of the site, 16 December 2026."
+_p2_cap_other = []
+for _s, _shot in R11_GUIDE_SHOTS.items():
+    if not _shot["caption"].startswith(_P2_CAP_OLD):
+        _p2_cap_other.append(_s)          # the iPhone screen recording keeps its own caption
+        continue
+    _shot["caption"] = _shot["caption"][len(_P2_CAP_OLD):] + _P2_CAP_NEW
+assert _p2_cap_other == ["convert-word-document-to-pdf-on-iphone"], _p2_cap_other
+
+_P2_GUIDE_TEXT = [
+    # PPT vs PPTX
+    ("ppt-vs-pptx", "Use PPTX for almost everything; in our tests it was the smaller file, and both formats gave the same PDF. To make a PDF of either format, use our [[ppt-to-pdf|PowerPoint to PDF converter]]. In our test (October 2026), a ten-slide text deck was 36 KB as PPTX and 659 KB as PPT.",
+     "Pick PPTX unless an old PowerPoint needs PPT: our ten-slide text deck (October 2026) was 36 KB as PPTX and 659 KB as PPT, and both gave the same PDF. Our [[ppt-to-pdf|PowerPoint to PDF converter]] takes either kind."),
+    ("ppt-vs-pptx", "The short version: PPTX is the modern PowerPoint format and the right choice for almost everything. PPT is the older format, still worth knowing about if someone uses a very old version of PowerPoint.",
+     "In one line: save presentations as PPTX, and keep PPT for the rare viewer still running PowerPoint 2003 or earlier."),
+    ("ppt-vs-pptx", "One binary file", "A single binary file"),
+    ("ppt-vs-pptx", "A ZIP archive of XML files (Office Open XML)", "XML parts in a ZIP package (Office Open XML)"),
+    ("ppt-vs-pptx", "Can contain macros?", "Macros allowed?"),
+    ("ppt-vs-pptx", "No - macro presentations use .pptm", "No; a macro-enabled deck is a .pptm"),
+    ("ppt-vs-pptx", "Details and sources for each row are in the sections below.", "Each row is explained, with sources, further down this page."),
+    ("ppt-vs-pptx", "PPTX replaced it as the default from PowerPoint 2007", "PPTX took over as the default in PowerPoint 2007"),
+    ("ppt-vs-pptx", "In our test files, the PPTX started with PK, the signature of a ZIP archive, and the PPT with D0 CF 11 E0, the marker of Microsoft’s older compound binary format — the same split as DOC and DOCX for Word.",
+     "The first bytes of our test files show it: PK, which every ZIP file begins with, for the PPTX; D0 CF 11 E0, Microsoft’s old compound-file signature, for the PPT. Word’s DOC and DOCX split the same way."),
+    ("ppt-vs-pptx", "We built a ten-slide text presentation and a copy with one extra full-slide photo, then saved each as PPTX and as PPT.",
+     "Our test deck had ten text slides; a second copy added one full-slide photo. Each was saved as PPTX and as PPT."),
+    ("ppt-vs-pptx", "The same presentation saved both ways (our test, October 2026)", "One deck, two formats (our test, October 2026)"),
+    ("ppt-vs-pptx", "Same 10 slides plus one 4000 x 3000 photo (3,072 KB JPG)", "The 10 slides with a 4000 x 3000 photo added (3,072 KB JPG)"),
+    ("ppt-vs-pptx", "The PPT copies were saved with LibreOffice, not Microsoft PowerPoint; sizes from PowerPoint itself can differ.",
+     "We made the PPT copies in LibreOffice; PPT files saved by PowerPoint itself may be a different size."),
+    ("ppt-vs-pptx", "When the difference actually matters", "When PPT vs PPTX actually matters"),
+    ("ppt-vs-pptx", "Old software. PowerPoint 2003 and earlier can’t open a .pptx without Microsoft’s compatibility pack — the usual reason someone still asks for .ppt.",
+     "Very old PowerPoint. Versions up to 2003 need Microsoft’s compatibility pack to open a .pptx, which is why a few people still ask for .ppt."),
+    ("ppt-vs-pptx", "Macros. A normal .pptx can’t contain macros; PowerPoint uses .pptm for macro-enabled presentations. A .ppt from an unknown sender may contain macros.",
+     "Macros. A .pptx can’t carry macros (a deck with macros is saved as .pptm), but a .ppt can, so take care with one from someone you don’t know."),
+    ("ppt-vs-pptx", "Use PPTX unless someone specifically needs PPT for an old program.",
+     "Choose PPTX, and switch to PPT only when a viewer’s old PowerPoint can’t open anything newer."),
+    ("ppt-vs-pptx", "accepts both .ppt and .pptx, and your upload and the PDF are deleted from our server as soon as the conversion finishes.",
+     "takes .ppt and .pptx alike; once the PDF is made, it and your presentation are removed from our server."),
+    ("ppt-vs-pptx", "Going the other way, our [[pdf-to-ppt|PDF to PowerPoint converter]] gives you a .pptx file with each PDF page as a picture slide.",
+     "For the reverse trip, our [[pdf-to-ppt|PDF to PowerPoint converter]] builds a .pptx with every PDF page as a picture slide."),
+    ("ppt-vs-pptx", "No. Both are PowerPoint presentations and both open in current versions of PowerPoint, but they are different file formats: PPT is a single binary file, while PPTX is a ZIP archive of XML files. PowerPoint 2003 and earlier cannot open a PPTX without Microsoft’s compatibility pack.",
+     "No. They are two separate formats that current PowerPoint opens equally well: a .ppt is one binary file, a .pptx a ZIP package of XML parts. Only PowerPoint 2003 and older need Microsoft’s compatibility pack to open a .pptx."),
+    ("ppt-vs-pptx", "Inside, it is a ZIP archive of XML files plus the pictures", "Inside is a ZIP package holding XML files plus the pictures"),
+    ("ppt-vs-pptx", ".pptx is the file name extension for a PowerPoint presentation in the Open XML format. Microsoft’s support page on Open XML formats explains that the “x” signifies an XML file that has no macros, and the “m” in .pptm an XML file that does contain macros. The older .ppt is the binary format of PowerPoint 97-2003.",
+     "PPTX is PowerPoint’s extension for an Open XML presentation. In the words of Microsoft’s page on Open XML formats, the final “x” signifies an XML file that has no macros; the “m” of .pptm marks one that has them. Plain .ppt, the PowerPoint 97-2003 binary format, has no such letter."),
+    ("ppt-vs-pptx", "turns each visible slide into a PDF page that opens in any web browser or PDF reader. Our converter itself opens these files with LibreOffice, a free office suite, which you can install if you need to edit the slides.",
+     "turns each visible slide into a PDF page you can read in a browser or any PDF viewer. To edit the slides without PowerPoint, LibreOffice Impress, part of the free LibreOffice suite our converter runs on, opens both formats."),
+    ("ppt-vs-pptx", "We generated the presentations with python-pptx", "The decks were made with python-pptx"),
+    ("ppt-vs-pptx", "The tests ran in a test copy of this site on our own machine; the live server’s software versions may differ slightly.",
+     "All of this ran on our own test copy of the site, so the live server’s software versions may be slightly different."),
+    # XLS vs XLSX
+    ("xls-vs-xlsx", "Use XLSX for almost everything — saving a big sheet as XLS drops whatever doesn’t fit, as our test shows. To make a PDF of either format, use our [[excel-to-pdf|Excel to PDF converter]]. In our test (October 2026), a sheet with 70,000 rows saved as XLS lost its last 4,464 rows.",
+     "Use XLSX for almost everything: saving a big sheet as XLS drops whatever doesn’t fit, and in our October 2026 test a 70,000-row sheet lost its last 4,464 rows that way. Either kind of workbook can be turned into a PDF with our [[excel-to-pdf|Excel to PDF converter]]."),
+    ("xls-vs-xlsx", "The short version: XLSX is the modern Excel format and the right choice for almost everything. XLS is the older format, still worth knowing about if someone uses a very old version of Excel.",
+     "Put simply: keep spreadsheets as XLSX, and save as XLS only for someone still on Excel 2003 or earlier, after checking that the sheet fits."),
+    ("xls-vs-xlsx", "What the file is inside", "How the file is stored"),
+    ("xls-vs-xlsx", "One binary file", "Binary, in one file"),
+    ("xls-vs-xlsx", "A ZIP archive of XML files (Office Open XML)", "Compressed XML parts (Office Open XML)"),
+    ("xls-vs-xlsx", "Can contain macros?", "Macros possible?"),
+    ("xls-vs-xlsx", "No - macro workbooks use .xlsm", "No; workbooks with macros use .xlsm"),
+    ("xls-vs-xlsx", "Converts to PDF with our tool?", "Our Excel to PDF tool takes it?"),
+    ("xls-vs-xlsx", "Details and sources for each row are in the sections below.", "Sources and test details for each row follow below."),
+    ("xls-vs-xlsx", "XLSX replaced it as the default from Excel 2007. Like DOCX for Word, an XLSX file is really a ZIP archive of XML files, part of the Office Open XML standard.",
+     "From Excel 2007 the default became XLSX, which, like Word’s DOCX, is a ZIP package of XML files under the Office Open XML standard."),
+    ("xls-vs-xlsx", "You can see the difference in the first bytes of each file. In our test, the XLSX file started with the letters PK, the signature of a ZIP archive, and the XLS file started with D0 CF 11 E0, the marker of Microsoft’s older compound binary format.",
+     "You can see the difference in the first bytes of each file. Our XLSX test file began with PK, as every ZIP file does; our XLS file began with D0 CF 11 E0, the signature of Microsoft’s older compound-file format."),
+    ("xls-vs-xlsx", "The same workbook saved both ways (our test, October 2026)", "One workbook, saved as XLSX and as XLS (our test, October 2026)"),
+    ("xls-vs-xlsx", "When the difference actually matters", "When XLS vs XLSX actually matters"),
+    ("xls-vs-xlsx", "Old software. Excel 2003 and earlier can’t open an .xlsx without Microsoft’s compatibility pack — the usual reason anyone still asks for .xls.",
+     "Excel 2003 or older. Those versions need Microsoft’s compatibility pack before they can open an .xlsx; that is nearly always why someone wants an .xls."),
+    ("xls-vs-xlsx", "Macros. A normal .xlsx can’t contain macros; Excel uses .xlsm for macro-enabled workbooks. An .xls from an unknown sender may contain macros.",
+     "Macros. An .xlsx can’t hold macros (Excel saves those workbooks as .xlsm), but an .xls can, so be careful with one from a sender you don’t know."),
+    ("xls-vs-xlsx", "Converting to PDF. Our [[excel-to-pdf|Excel to PDF converter]] accepts both .xls and .xlsx. An .xls is first converted to .xlsx on our server, then every column is fitted across the page width. Your upload and the PDF are deleted from our server as soon as the conversion finishes.",
+     "PDF copies. Our [[excel-to-pdf|Excel to PDF converter]] takes .xls and .xlsx; an .xls is turned into an .xlsx on our server first, then every column is fitted across the page width. The workbook and its PDF are both removed from the server when the job ends."),
+    ("xls-vs-xlsx", "Use XLSX unless someone specifically needs XLS for an old program. It is Excel’s default, it holds far more data, and in our tests it was the smaller file.",
+     "Stick with XLSX unless an old program can only read XLS. XLSX is Excel’s default, holds far more rows and columns, and came out smaller in every one of our tests."),
+    ("xls-vs-xlsx", "Going the other way, our [[pdf-to-excel|PDF to Excel converter]] always gives you an .xlsx file.",
+     "In the other direction, our [[pdf-to-excel|PDF to Excel converter]] always produces an .xlsx file."),
+    ("xls-vs-xlsx", "No. Both are Excel workbooks and both open in current versions of Excel, but they are different file formats with different limits: XLS is a single binary file with at most 65,536 rows and 256 columns per sheet, while XLSX is a ZIP archive of XML files with up to 1,048,576 rows and 16,384 columns.",
+     "No. Current Excel opens both, but they are separate formats with separate limits: an XLS is one binary file holding at most 65,536 rows and 256 columns per sheet, and an XLSX is a ZIP package of XML files holding up to 1,048,576 rows and 16,384 columns."),
+    ("xls-vs-xlsx", "turns the sheets into a PDF that opens in any web browser or PDF reader. Our converter itself opens these files with LibreOffice, a free office suite, which you can install if you need to edit the sheet.",
+     "turns the sheets into a PDF anyone can open in a browser. For editing, LibreOffice Calc, from the same free suite our converter uses, reads both formats."),
+    ("xls-vs-xlsx", "The tests ran in a test copy of this site on our own machine, using the same converter code as our Excel to PDF tool; the live server’s software versions may differ slightly.",
+     "Our test copy of the site, running the same converter code as our Excel to PDF tool, did all of this; versions on the live server may differ slightly."),
+]
+for _slug, _old, _new in _P2_GUIDE_TEXT:
+    _p2g(_slug, _old, _new)
+
+# Test-figure line on tool pages: the date becomes its own sentence, identical
+# on all 21 pages, after the page's own result.
+_P2_FIG_OLD = " (live test, 26 November 2026)."
+for _t in TOOLS:
+    assert _t["r10_figure"].endswith(_P2_FIG_OLD), _t["slug"]
+    _t["r10_figure"] = _t["r10_figure"][:-len(_P2_FIG_OLD)] + ". Tested on the live site, 26 November 2026."
+
+# Zenodo test-data sections: each guide says which part of the 13 Nov 2026 run
+# it relates to; the full suggested citation stays on DOC vs DOCX and How we test.
+_P2_DS_OLD = ("Test data: download the files and results from Zenodo, a research archive run by CERN, under the CC BY 4.0 licence "
+              "(DOI 10.5281/zenodo.24199944). This dataset is from a separate run on 13 November 2026, with different files, "
+              "so its numbers differ from the figures above.")
+_P2_DS_CITE = ("Suggested citation: Iqbal, S. (2026). File size and output tests for common document and image conversions: "
+               "PDF compression presets, DOC vs DOCX, PDF page rasterisation, PNG to JPG and PowerPoint to PDF (2026). "
+               "KuickKonvert. Zenodo. https://doi.org/10.5281/zenodo.24199944")
+_P2_DS = {
+    "docx-vs-doc": ("Test data: the files and results of our 13 November 2026 run, which includes a DOC vs DOCX size test, are on Zenodo, "
+                    "a research archive run by CERN, under the CC BY 4.0 licence (DOI 10.5281/zenodo.24199944). That run used different "
+                    "files, so its numbers differ from the figures above.",
+                    None),
+    "pdf-compression-levels-explained": (
+        "Test data: our 13 November 2026 run of the compression presets, with every test file and script, is on Zenodo (a CERN research "
+        "archive) under CC BY 4.0, DOI 10.5281/zenodo.24199944. It used different files from the tests above, so the numbers differ.",
+        None),
+    "jpg-vs-png": (
+        "Test data: the PNG to JPG and PDF-page-to-image files from our 13 November 2026 run are on Zenodo, CERN’s research archive, "
+        "under CC BY 4.0 (DOI 10.5281/zenodo.24199944). They are different files from the ones measured above, so the numbers differ.",
+        None),
+    "powerpoint-to-pdf-and-back": (
+        "Test data: the PowerPoint to PDF part of our 13 November 2026 run, files and results included, can be downloaded from Zenodo "
+        "under CC BY 4.0 (DOI 10.5281/zenodo.24199944). It is a separate run with different files, so its figures differ from those above.",
+        None),
+}
+for _slug, (_p1, _p2) in _P2_DS.items():
+    _sec = [s for s in GUIDES_BY_SLUG[_slug]["sections"] if s["heading"] == "Where can I download our test data?"]
+    assert len(_sec) == 1 and _sec[0]["paragraphs"] == [_P2_DS_OLD, _P2_DS_CITE], _slug
+    _sec[0]["paragraphs"] = [_p1, _P2_DS_CITE if _p2 is None else _p2]
+
+for _slug, _old, _new in [
+    ("powerpoint-to-pdf-and-back", "In our test (October 2026), a five-slide deck of 39.7 KB became",
+     "When we tested it in October 2026, a five-slide deck of 39.7 KB became"),
+    ("powerpoint-to-pdf-and-back", "We converted it with the same code and fonts our server uses (LibreOffice 24.2, October 2026).",
+     "The conversion used our server’s own code and fonts (LibreOffice 24.2, October 2026)."),
+    ("powerpoint-to-pdf-and-back", "Your upload and the result are deleted from our server as soon as the conversion finishes.",
+     "Both your upload and the converted file are cleared from our server once the conversion is done."),
+    ("powerpoint-to-pdf-and-back", "Our dated test runs from 26 November 2026 are on the [[ppt-to-pdf|PPT to PDF]] and [[pdf-to-ppt|PDF to PPT]] pages.",
+     "For our 26 November 2026 live runs of both tools, see the [[ppt-to-pdf|PPT to PDF]] and [[pdf-to-ppt|PDF to PPT]] pages."),
+]:
+    _p2g(_slug, _old, _new)
+
+# Device-step sub-headings name the tool (e.g. "JPG to PDF on an iPhone or iPad")
+# instead of the same three headings on 14 pages.
+_P2_DEV_LABELS = ("On a Windows PC or a Mac", "On an iPhone or iPad", "On an Android phone")
+for _t in TOOLS:
+    _d = _t.get("device_steps")
+    if not _d:
+        continue
+    assert tuple(l for l, _ in _d["devices"]) == _P2_DEV_LABELS, _t["slug"]
+    _d["devices"] = [(f"{_t['name']} on {_lbl}", st) for _lbl, (l, st) in
+                     zip(("Windows or Mac", "iPhone or iPad", "Android"), _d["devices"])]
+
+# ZIP notes under the device steps: one wording per page.
+for _slug, _old, _new in [
+    ("webp-to-jpg", "Several WEBP images come back as one ZIP of JPGs. To open the ZIP on a phone or computer, see [[guide:how-to-split-pdf-files|our guide to opening split files]].",
+     "Several WEBP images come back as one ZIP of JPGs; our [[guide:how-to-split-pdf-files|guide to opening split files]] shows how to unzip it on any device."),
+    ("heic-to-jpg", "Several HEIC photos come back as one ZIP of JPGs. To open the ZIP on a phone or computer, see [[guide:how-to-split-pdf-files|our guide to opening split files]].",
+     "Converting several HEIC photos gives you a single ZIP of JPGs. Phones and computers can unzip it; [[guide:how-to-split-pdf-files|our split-files guide]] has the steps."),
+    ("png-to-jpg", "Several PNG images come back as one ZIP of JPGs. To open the ZIP on a phone or computer, see [[guide:how-to-split-pdf-files|our guide to opening split files]].",
+     "A batch of PNGs downloads as one ZIP holding the JPGs (how to open it: [[guide:how-to-split-pdf-files|opening split files]])."),
+    ("jpg-to-png", "Several JPG photos come back as one ZIP of PNGs. To open the ZIP on a phone or computer, see [[guide:how-to-split-pdf-files|our guide to opening split files]].",
+     "Convert several JPGs and the PNGs arrive in one ZIP; see [[guide:how-to-split-pdf-files|how to open a ZIP on a phone or computer]]."),
+]:
+    _n = TOOLS_BY_SLUG[_slug]["device_steps"]
+    assert _n["note"] == _old, _slug
+    _n["note"] = _new
+
+for _slug, _old, _new in [
+    ("jpg-to-pdf", "Images are combined into the PDF in the order you add them. You can remove a file from the list before converting if you added the wrong one, but there’s no reorder option — if you need a different order, remove all the files and re-add them in the order you want.",
+     "Each photo becomes a page, top of the file list first. A wrongly added photo can be taken off the list before you convert; there is no drag-to-reorder, so to change the sequence, clear the list and add the photos again in page order."),
+    ("jpg-to-pdf", "PNG files are embedded losslessly, and any transparent areas are placed on a white background.",
+     "PNG files are embedded losslessly, and a PNG’s see-through areas turn white."),
+    ("jpg-to-pdf", "Not directly — images are combined in the order you add them. Remove the files and re-add them in your preferred order if needed.",
+     "Not on the page itself: the PDF keeps the order of the file list. Clear the list and add the photos again, first page first."),
+    ("jpg-to-pdf", "Yes — add JPG and PNG images together and they’re combined into one PDF, in the order you add them.",
+     "Yes. JPG and PNG files can go into the same upload, and each becomes a page of one PDF, in list order."),
+    ("jpg-to-pdf", "Remove the files and add them again one at a time, in the order you want.",
+     "Clear the list and add the photos back one by one, starting with page 1."),
+]:
+    _p2_sub(_slug, _old, _new)
+
+_p2_sub("pdf-to-jpg", "The limits are the 50MB upload cap, 50 pages per conversion, and fair-use limits on how many conversions can run per minute.",
+        "What limits there are: a 50MB upload, 50 pages per PDF, and a fair-use cap on conversions per minute.")
+_p2_sub("pdf-to-excel", "Uploads can be up to 50MB, and fair-use limits apply to how many conversions can run per minute.",
+        "A PDF can be up to 50MB, and a fair-use cap limits how many tables each visitor converts per minute.")
+_p2_sub("pdf-to-excel", "The PDF is a scan, a picture of the page, and KuickKonvert doesn’t do OCR. Ask for the original file or a PDF exported from the software that made it.",
+        "The PDF is a scan, so the table is only a picture, and KuickKonvert doesn’t do OCR. Ask for the original spreadsheet, or a PDF saved straight from the program that made it.")
+
+# Home page test table (F10-35 kept): four of the 26 Nov 2026 live tests, the same
+# figures as each tool page's test line, in short form.
+HOME_LIVE_TESTS = [
+    ("word-to-pdf", "a 3-page .docx, 36.1 KB", "a 41.2 KB PDF"),
+    ("jpg-to-pdf", "three photos, 1,415.0 KB together", "one 1,434.2 KB PDF"),
+    ("compress-pdf", "a one-photo PDF of 1,023.1 KB", "32.3 KB on “Smallest file”"),
+    ("heic-to-jpg", "an iPhone photo in HEIC, 2,774.9 KB", "a 1,848.1 KB JPG, 4032 x 3024 pixels"),
+]
+for _s, _sent, _got in HOME_LIVE_TESTS:
+    assert _s in TOOLS_BY_SLUG, _s
+
+
+# The PNG to PDF tool page keeps its first two sentences; the guide says it its own way.
+_p2g("jpg-vs-png", "Transparent areas are placed on a white background, the same as a logo printed on paper.",
+     "See-through areas turn white, as a logo would on printed paper.")
+
+# =============================================================================
+# P4 (19 Dec 2026): guide format upgrade, approved by Shahid on 19 Dec 2026:
+# "P4: guide format. Yes change without compromising SEO Keywords in Heading,
+# subheading, meta tags and first two sentences etc." and "No fixed rules improve
+# what ever can be improved in this R11" (the Copilot-cited freeze is lifted).
+#   1. An "In short" box under each guide's opening paragraph (3 points).
+#   2. H3 sub-headings inside the six longest sections (200+ words).
+#   3. A visible questions section from the Google "People also ask" questions
+#      collected on 19 Dec 2026 (GSC + Google research workbook), only where the
+#      guide did not already answer the question under its own heading. Answers
+#      use facts already on the site. No FAQPage schema.
+# Titles, H1s, meta descriptions, existing H2 headings and the opening paragraph
+# of every guide are unchanged. No new figures.
+# =============================================================================
+P4_IN_SHORT = {
+    "docx-vs-doc": [
+        "Pick DOCX: it is Word’s default and opens in Google Docs, LibreOffice and Apple Pages too.",
+        "Keep DOC for someone still on Word 2003 or earlier without Microsoft’s compatibility pack.",
+        "Switching formats barely changes the size (37.3 KB against 36.5 KB in our test); compressing the pictures does.",
+    ],
+    "why-pdf-layout-shifts": [
+        "A shifted layout nearly always comes from font substitution, not a fault in your file.",
+        "Calibri, Cambria, Arial, Times New Roman and Courier New have same-width stand-ins on our server, so their line breaks hold.",
+        "Aptos, Word’s newer default, has none: our test text grew from four pages to five.",
+    ],
+    "pdf-compression-levels-explained": [
+        "Compression shrinks the pictures in a PDF; typed text stays sharp and selectable at every level.",
+        "eBook, our default, suits email and most documents; Screen shrinks most; Printer leaves image resolution alone.",
+        "A text-only PDF can’t get much smaller, and if the result isn’t smaller you get your original back.",
+    ],
+    "jpg-vs-png": [
+        "Text pages, screenshots, charts and logos: PNG keeps letter edges clean and supports see-through backgrounds.",
+        "Photos: JPG, because a PNG of a camera photo is typically several times larger with no visible gain.",
+        "Turning a JPG into a PNG won’t bring back lost detail; it only makes the file bigger.",
+    ],
+    "merge-pdf-in-the-right-order": [
+        "The merged PDF follows the file list from top to bottom; nothing is sorted by name or date.",
+        "Pages keep their own size and orientation and web links survive, but bookmarks and the document title don’t.",
+        "Wrong order? Merge again from the originals, or split into single pages and merge those back.",
+    ],
+    "pdf-password-protection-explained": [
+        "Protect PDF encrypts the page content and document properties with 256-bit AES; page count, page sizes, file name and file size stay readable.",
+        "Your password decides how well the file holds up: use 10 or more characters mixing upper-case, lower-case and digits.",
+        "Send the password separately and keep an unprotected original, because a forgotten password can’t be reset.",
+    ],
+    "excel-to-pdf-fit-on-one-page": [
+        "Our tool fits every column across the page width; a long sheet carries on over more pages instead of being squeezed.",
+        "The wider the sheet, the smaller the text: 20 columns with long headings came out at 3.6 pt in our test.",
+        "A print area, hidden columns or shorter headings keep text readable, and a print title repeats the headings on each page.",
+    ],
+    "pdf-to-excel-table-conversion-results": [
+        "Tables with a ruled line around every cell come through cleanly; borderless tables end up in column A.",
+        "All values arrive as text, so turn number columns into numbers before any SUM.",
+        "A multi-page PDF gives one sheet per page, and a scan can’t be converted because we don’t do OCR.",
+    ],
+    "photos-to-one-pdf-jpg-to-pdf-tips": [
+        "Photos go in unchanged, so the PDF weighs about as much as all the photos together.",
+        "Phone photos labelled 72 dpi make huge pages, which Compress PDF then can’t shrink.",
+        "Resize first: one photo at 1,200 pixels and JPG quality 80 came to 134 KB.",
+    ],
+    "pdf-to-word-text-vs-scanned": [
+        "A PDF made by software turns into editable Word text; a scan comes out as a picture of each page.",
+        "Try to highlight a sentence or search for a word: if neither works, you have a scan.",
+        "For a scan, ask for the original file or use OCR first, since our tool doesn’t do OCR.",
+    ],
+    "powerpoint-to-pdf-and-back": [
+        "Slides, links and selectable text make it into the PDF; hidden slides and speaker notes don’t.",
+        "PDF to PowerPoint gives one picture per slide: good for presenting, not for editing the words.",
+        "Fonts outside the common Office five may be swapped, so check slides where text just fits.",
+    ],
+    "watermark-pdf-what-it-protects": [
+        "A watermark labels every page; it doesn’t stop anyone opening, copying or printing the file.",
+        "About 25 characters fit across an A4 page; longer text runs off the edges.",
+        "Need a label and a lock? Watermark first, then add the password with Protect PDF.",
+    ],
+    "split-and-rotate-pdf-pages": [
+        "Split PDF gives one PDF per page; text pages can add up to several times the original, as each carries its own fonts.",
+        "Rotate PDF turns every page by 90, 180 or 270 degrees without touching the page content.",
+        "To turn a single page: split, rotate that page’s file, then merge the pages back.",
+    ],
+    "word-to-pdf-what-carries-over": [
+        "Text, web links, page headers, tables and automatic page numbers carry over, and Heading styles become bookmarks.",
+        "Margin comments stay in your Word file and are left out of the PDF.",
+        "Photos are kept at 300 dpi for the size they print at, which took our four-page test from 5,510 KB in Word to 544 KB as a PDF.",
+    ],
+    "what-is-a-heic-file": [
+        "HEIC is the iPhone’s default photo format: about half the space of a JPEG, but not every PC, app or upload form reads it.",
+        "Our converter keeps the date and camera, drops the GPS location, and saves at quality 90 and full size.",
+        "On an iPhone, upload the real HEIC from Files (after Export Unmodified Original), not from Photo Library.",
+    ],
+    "location-data-in-photos": [
+        "A phone photo often carries the GPS location where it was taken, and that travels with the file.",
+        "Our image converters drop the GPS location; JPG to PDF removes every photo detail.",
+        "Merge PDF and Rotate PDF leave a PDF’s photos as they are, and Compress PDF can’t be relied on to strip them.",
+    ],
+    "what-is-a-webp-image": [
+        "WEBP is Google’s image format for websites: usually smaller than JPG or PNG at a similar quality.",
+        "Older photo viewers, some office apps and many upload forms won’t take it, while a JPG opens almost anywhere.",
+        "As a JPG, see-through areas turn white and an animation keeps only its first frame.",
+    ],
+    "submitting-coursework-as-a-pdf": [
+        "Start from the Word file where you can: the PDF keeps selectable text, and Heading styles become bookmarks.",
+        "Photographed pages give very large pages and files, so resize the photos before building the PDF.",
+        "Join the parts in the required order with Merge PDF, then compress and check every page before you submit.",
+    ],
+    "what-happens-to-your-file": [
+        "Your file is converted on our server, hosted by Render in Singapore, inside a temporary folder of its own.",
+        "That folder, with your upload and the result, is deleted before the result reaches you; any folder left behind is cleared once it is over 30 minutes old.",
+        "We keep no copy, so hold on to your original and check the result before you rely on it.",
+    ],
+    "xls-vs-xlsx": [
+        "XLSX holds 1,048,576 rows and 16,384 columns per sheet; XLS stops at 65,536 rows and 256 columns.",
+        "Saving a bigger sheet as XLS drops the extra data, and the reopened file gives no sign of it.",
+        "Our XLS copies were 1.6 to 3.3 times the size of the XLSX originals.",
+    ],
+    "ppt-vs-pptx": [
+        "PPTX has been PowerPoint’s default since 2007; PPT is the format of PowerPoint 97 to 2003.",
+        "A plain .pptx can’t hold macros; a .ppt can.",
+        "Both gave the same PDF with our PowerPoint to PDF tool.",
+    ],
+    "pdf-or-word-which-to-send": [
+        "Finished CVs, invoices, forms and reports go as PDF; drafts someone will edit go as Word.",
+        "If someone names a format, send that one.",
+        "A PDF can still be turned back into an editable document; to stop it being opened, add a password.",
+    ],
+    "how-to-split-pdf-files": [
+        "Split PDF returns every page as its own PDF, packed in one ZIP and numbered in page order.",
+        "Windows, Mac, iPhone and Android can open that ZIP with their own file apps.",
+        "Keep the pages you want by deleting the rest or merging them; splitting never shrinks a picture.",
+    ],
+    "heic-to-jpg-on-windows": [
+        "Windows shows HEIC photos once the HEIF and HEVC extensions are installed, but the files are still .heic.",
+        "Setting the iPhone to Most Compatible makes new photos JPEGs; the ones already taken stay HEIC.",
+        "For photos you need to upload now, convert them: our test JPGs kept full size, date and camera, without GPS.",
+    ],
+    "reduce-pdf-size-for-email": [
+        "Gmail and Outlook.com take 25 MB of attachments, and an attached file travels about a third bigger.",
+        "Scans and photo PDFs shrink a lot on Smallest file; PDFs of typed text hardly change.",
+        "Still over the limit? Split it across emails or share a Google Drive or OneDrive link.",
+    ],
+    "jpg-vs-jpeg": [
+        ".jpg and .jpeg are two spellings for one format, JPEG; the picture inside is the same.",
+        "Our test photo under both names was identical byte for byte and gave identical PNG and PDF results.",
+        "Renaming a PNG or HEIC to .jpg doesn’t convert it; use a converter.",
+    ],
+    "jpg-vs-pdf": [
+        "One photo or picture: JPG. A document, several pages, or a form asking for PDF: PDF.",
+        "Photos go into a PDF unchanged, so it weighs about what the photos do, plus roughly 1 KB a page.",
+        "PDF to JPG redraws the page rather than handing back your photo, so keep the original JPGs.",
+    ],
+    "png-vs-pdf": [
+        "PNG for one screenshot, diagram or logo; PDF for documents people will read, search or print.",
+        "A PDF made from a screenshot is still a picture: no text could be extracted from ours.",
+        "A document PDF saved as a PNG grows a lot: 28 KB became 562 KB at 300 dpi.",
+    ],
+    "excel-vs-pdf": [
+        "Send Excel when the numbers will be changed, sorted or checked; send a PDF when they are final.",
+        "A PDF shows results, not formulas, and can’t be turned back into a working spreadsheet.",
+        "For a record plus a working copy, send both.",
+    ],
+    "webp-vs-jpg-vs-png": [
+        "Photos: JPG to share, WEBP for your own website, where ours was a third of the JPG’s size.",
+        "Screenshots, text and logos: PNG, or lossless WEBP on the web.",
+        "Forms and apps take JPG and PNG almost everywhere; WEBP not yet.",
+    ],
+    "convert-word-document-to-pdf-on-iphone": [
+        "In our test, our converter in Safari kept the header on every page, the page numbers and the table.",
+        "The iPhone’s own Print route needs no website, but lost the page numbers and swapped Calibri for Times New Roman.",
+        "Save the PDF with Share > Save to Files, because the Safari tab doesn’t keep it.",
+    ],
+}
+assert set(P4_IN_SHORT) == set(GUIDES_BY_SLUG), set(GUIDES_BY_SLUG) ^ set(P4_IN_SHORT)
+for _s, _pts in P4_IN_SHORT.items():
+    assert len(_pts) == 3, _s
+    GUIDES_BY_SLUG[_s]["in_short"] = list(_pts)
+
+
+# H3 sub-headings inside the six sections of 200+ words: (slug, H2, paragraphs kept
+# directly under the H2, [(H3, number of paragraphs)]). No paragraph text changes.
+P4_SUBHEADS = [
+    ("jpg-vs-png", "How our converters handle JPG and PNG", 0,
+     [("Turning PDF pages into images", 2), ("Turning images into a PDF", 2),
+      ("Converting between JPG and PNG", 3)]),
+    ("pdf-to-word-text-vs-scanned", "Which method to use", 1,
+     [("An online converter", 1), ("Microsoft Word on your computer", 1), ("OCR for a scanned PDF", 1)]),
+    ("pdf-to-word-text-vs-scanned", "What can you do with a scanned PDF?", 0,
+     [("Ask for the original file", 1), ("Use OCR in Google Docs", 2), ("Fix the pages before OCR", 1),
+      ("Tesseract on your own computer", 1)]),
+    ("split-and-rotate-pdf-pages", "What Rotate PDF does — and why it loses no quality", 1,
+     [("What changes inside the file", 1), ("Rotating again", 1), ("When a page turns back sideways", 1)]),
+    ("submitting-coursework-as-a-pdf", "Handwritten or photographed pages", 0,
+     [("Photographing the pages", 1), ("Why the pages come out so large", 1), ("Keeping the file size down", 1)]),
+    ("submitting-coursework-as-a-pdf", "How do you get under the size limit?", 1,
+     [("Scanned pages", 1), ("Photographed pages", 1), ("Check readability after compressing", 1)]),
+]
+for _slug, _h2, _keep, _groups in P4_SUBHEADS:
+    _sec = [s for s in GUIDES_BY_SLUG[_slug]["sections"] if s["heading"] == _h2]
+    assert len(_sec) == 1, (_slug, _h2)
+    _paras = _sec[0]["paragraphs"]
+    assert _keep + sum(n for _, n in _groups) == len(_paras), (_slug, _h2, len(_paras))
+    _sec[0]["paragraphs"], _i, _subs = _paras[:_keep], _keep, []
+    for _h3, _n in _groups:
+        _subs.append({"heading": _h3, "paragraphs": _paras[_i:_i + _n]})
+        _i += _n
+    _sec[0]["subsections"] = _subs
+
+
+# Visible questions from Google's "People also ask" (collected 19 Dec 2026).
+# Questions already answered under their own heading on the guide are left out;
+# a guide with none left (PDF to Excel tables, photos into one PDF) gets no block.
+P4_FAQ = {
+    "docx-vs-doc": ("DOC vs DOCX: common questions", [
+        ("Is DOCX safer than DOC?",
+         "A little, where macros are concerned: a normal .docx can’t contain them (Word uses .docm for that), while an old .doc may. No format makes a file harmless, so take care with documents from senders you don’t know."),
+        ("How do I convert DOCX to DOC?",
+         "In Word, choose File → Save As and pick Word 97-2003 Document (*.doc). Without Word, upload the .docx to our [[doc-to-docx|DOC to DOCX converter]]: it works in both directions, so a .docx comes back as a .doc."),
+    ]),
+    "why-pdf-layout-shifts": ("PDF layout shifts: common questions", [
+        ("How do I convert to PDF without losing formatting?",
+         "Set the document in a font with a same-width stand-in — Calibri, Cambria, Arial, Times New Roman or Courier New — or, for any other font, save the PDF from Word itself on a computer that has the font. Then compare the page count and the last line of each page with your original."),
+        ("How do I change the page layout of a PDF?",
+         "A PDF’s layout is fixed once it is made, so change the Word or PowerPoint original and convert it again. Pages that are only sideways can be turned with our [[rotate-pdf|Rotate PDF tool]], which turns every page of the file."),
+    ]),
+    "pdf-compression-levels-explained": ("PDF compression: common questions", [
+        ("How do I make a PDF of 200 KB or less?",
+         "If it holds photos or scans, compress it on eBook first and on Screen if it is still too big, then check the size. A PDF of phone photos often won’t shrink at all; resize the photos before making the PDF, as our guide to [[guide:photos-to-one-pdf-jpg-to-pdf-tips|putting photos into one PDF]] shows with a size table."),
+    ]),
+    "jpg-vs-png": ("JPG vs PNG: common questions", [
+        ("Is PNG or JPG better quality?",
+         "PNG keeps every pixel, while JPG discards fine detail. On a photo that loss is very hard to see and the JPG is far smaller; on text it shows as smudges around the letters, so PNG wins for pages, screenshots and line art."),
+        ("Should a screenshot be a JPG or a PNG?",
+         "PNG. A screenshot is mostly flat colour and sharp text, which PNG stores exactly and compactly, while a JPG leaves faint artifacts around the letters."),
+        ("What do JPG and PNG stand for?",
+         "JPG is short for JPEG, named after the Joint Photographic Experts Group that created the format. PNG stands for Portable Network Graphics, the name used in its W3C specification."),
+    ]),
+    "merge-pdf-in-the-right-order": ("Merging PDFs: common questions", [
+        ("How do I combine PDF files in a specific order?",
+         "Add them to [[merge-pdf|Merge PDF]] one at a time, in the order you want: each new file goes to the end of the list, and the list order becomes the page order. Numbered file names (01-, 02-, 03-) make the order easy to check."),
+        ("How do I rearrange PDF files that are already merged?",
+         "Merge again from the original files. Without the originals, split the merged file into single pages with [[split-pdf|Split PDF]], then merge the pages back in the order you need."),
+        ("Can I merge 10 PDFs into one?",
+         "Yes. Merge PDF has no fixed limit on the number of files; together they must come to 50 MB or less."),
+    ]),
+    "pdf-password-protection-explained": ("PDF passwords: common questions", [
+        ("How can I unlock a password-protected PDF for free?",
+         "If you know the password, open the file with it in your PDF app and use that app’s option to save a copy without one. KuickKonvert has no unlocking tool, and nobody can reset a forgotten password; it can only be guessed."),
+        ("Can I password-protect a PDF without paid software?",
+         "Yes. Our [[protect-pdf|Protect PDF tool]] is free, needs no sign-up and encrypts the file with 256-bit AES. It accepts a password of 4 or more characters, but 10 or more, mixing upper-case, lower-case and digits, holds up far longer."),
+    ]),
+    "excel-to-pdf-fit-on-one-page": ("Excel to PDF on one page: common questions", [
+        ("How do I export only one sheet of Excel as a PDF?",
+         "Our tool converts every visible sheet and leaves hidden sheets out. So hide the sheets you don’t need (right-click a sheet tab, then Hide), or save a copy that holds only that sheet, and upload it."),
+        ("How do I fit two pages onto one page in Excel?",
+         "In Excel, choose Page Layout > Page Setup > Fit to 1 page wide by 1 tall, then save as PDF from Excel. With our tool the columns always fit the width and a long sheet carries on over more pages; a print area cuts the rows down."),
+    ]),
+    "pdf-to-word-text-vs-scanned": ("Scanned PDFs and Word: common questions", [
+        ("Can I convert a scanned PDF to Word?",
+         "Not into editable text with our tool: a scan is a picture and KuickKonvert doesn’t do OCR, so the Word file holds a picture of each page. Run the scan through OCR first, for example in Google Docs as described above."),
+        ("How do I edit a scanned PDF in Word?",
+         "Turn the picture into text, then edit it: open the PDF with Google Docs from Google Drive and download it with File > Download > Microsoft Word (.docx). Expect to rebuild tables by hand."),
+        ("Can I convert PDF to Word for free?",
+         "Yes. Our [[pdf-to-word|PDF to Word converter]] is free with no sign-up for text-based PDFs of up to 50 MB, and Microsoft Word can open a PDF itself with File > Open."),
+    ]),
+    "powerpoint-to-pdf-and-back": ("PowerPoint and PDF: common questions", [
+        ("Why does my font change when I convert PPT to PDF?",
+         "Because our server doesn’t have every font. Calibri, Cambria, Arial, Times New Roman and Courier New are swapped for look-alikes with the same letter widths, so text stays put; other fonts, Aptos included, get a substitute with different widths, and text can wrap differently."),
+        ("How can I convert PPT to PDF without changing the font?",
+         "Use one of those five fonts on the slides, or save the PDF from PowerPoint itself on a computer that has your font. Either way, look through every slide of the PDF before you send it."),
+    ]),
+    "watermark-pdf-what-it-protects": ("PDF watermarks: common questions", [
+        ("Can I add a watermark to a PDF for free?",
+         "Yes. Our [[watermark-pdf|Watermark PDF tool]] is free with no sign-up: type up to 120 characters and it stamps them across every page."),
+        ("How do I create a transparent watermark in a PDF?",
+         "Our tool does it for you: bold grey letters at 35% opacity, so the page underneath stays readable. They sit on top of the content, so they also show over photos and scans."),
+    ]),
+    "split-and-rotate-pdf-pages": ("Splitting and rotating PDFs: common questions", [
+        ("Why is my PDF not staying rotated?",
+         "Many apps turn only how they show the page. Rotate PDF changes the rotation saved in the file, so the downloaded copy keeps its new orientation; open it once to check."),
+        ("How can I rotate all the pages of a PDF at once?",
+         "Upload it to [[rotate-pdf|Rotate PDF]] and choose 90, 180 or 270 degrees: every page turns, and because the page content isn’t re-saved, nothing loses quality."),
+    ]),
+    "word-to-pdf-what-carries-over": ("Word to PDF formatting: common questions", [
+        ("Why does my Word document lose formatting as a PDF?",
+         "Nearly always because of fonts. A font our server doesn’t have is replaced, and when the replacement has different letter widths, lines rewrap: our Aptos document grew from four pages to five. Calibri, Cambria, Arial, Times New Roman and Courier New keep their layout."),
+        ("How do I convert Word to PDF without losing formatting?",
+         "Use Word’s Heading styles and a common font such as Calibri or Arial, or save the PDF from Word itself on a computer that has your font. Then compare the page count and a few page endings with the original."),
+    ]),
+    "what-is-a-heic-file": ("HEIC files: common questions", [
+        ("Why are my photos HEIC instead of JPG?",
+         "Because the iPhone camera saves HEIC when its format is set to High Efficiency, which Apple made the default with iOS 11 in 2017 to save storage. Choose Settings > Camera > Formats > Most Compatible to take JPEGs instead."),
+        ("How do I open a HEIC file on a Windows PC?",
+         "Install Microsoft’s HEIF Image Extension from the Microsoft Store; its Store page says the HEVC Video Extensions are needed as well. Or turn the photo into a JPG with our [[heic-to-jpg|HEIC to JPG converter]], which also works for upload forms."),
+    ]),
+    "location-data-in-photos": ("Photo location data: common questions", [
+        ("Can I remove location data from photos I’ve already taken?",
+         "Yes. Switching location off only affects new photos, but running an existing photo through one of our image converters — HEIC to JPG, WEBP to JPG, PNG to JPG or JPG to PNG — drops its GPS location and keeps the date and camera. Check the file’s Properties afterwards."),
+    ]),
+    "what-is-a-webp-image": ("WEBP images: common questions", [
+        ("Is WEBP better quality than JPEG?",
+         "Not better as such: at a similar quality, WEBP is usually the smaller file. Turning a WEBP into a JPG doesn’t improve it either; our tool saves at quality 90 and full size, and the change in file size mostly reflects how tightly the WEBP was compressed."),
+    ]),
+    "submitting-coursework-as-a-pdf": ("Coursework PDFs: common questions", [
+        ("How do I convert my assignment to PDF?",
+         "If it is in Word, use our [[word-to-pdf|Word to PDF converter]] or Word’s own File > Save As > PDF. Photographed pages go through [[jpg-to-pdf|JPG to PDF]], and [[merge-pdf|Merge PDF]] joins the parts into one file."),
+        ("How do I make an assignment PDF from handwritten pages?",
+         "Photograph each page flat in good light, convert iPhone HEIC photos to JPG first, then add the photos to JPG to PDF one at a time so the order is right. If the portal has a size limit, resize the photos before you combine them."),
+    ]),
+    "what-happens-to-your-file": ("Online converters: common questions", [
+        ("Are online file converters safe to use?",
+         "It depends on the site. In March 2025 the FBI’s Denver office warned that some free converter sites deliver malware or collect personal details. Check that the download is the file type you asked for, never open a program file such as .exe, scan downloads with an up-to-date virus scanner, and don’t upload files you aren’t allowed to share."),
+        ("Should I use an online PDF converter for confidential files?",
+         "Only if you are allowed to share the file. An online converter uploads it to a server — ours is Render’s Singapore region — where it is deleted once the conversion finishes. For confidential documents, a program on your own computer keeps the file local."),
+    ]),
+    "xls-vs-xlsx": ("XLS vs XLSX: common questions", [
+        ("Can XLS be converted to XLSX?",
+         "Yes. Open the .xls in Excel and choose File > Save As > Excel Workbook (*.xlsx). Going this way loses nothing to the row limit, because XLSX holds far more rows and columns than XLS."),
+        ("When did XLSX replace XLS?",
+         "With Excel 2007, when XLSX became Excel’s default format. XLS had been the default from Excel 97 to Excel 2003."),
+    ]),
+    "ppt-vs-pptx": ("PPT vs PPTX: common questions", [
+        ("Can I convert PPT to PPTX?",
+         "Yes. Open the .ppt in PowerPoint and choose File > Save As > PowerPoint Presentation (*.pptx); LibreOffice Impress can also save a .ppt as .pptx."),
+    ]),
+    "pdf-or-word-which-to-send": ("PDF or Word: common questions", [
+        ("What are the disadvantages of PDF?",
+         "It is harder to edit: changing the words means going back to the original or converting the PDF to Word, which rebuilds the layout and can need tidying. A PDF made from photos holds pictures, not text, so it can’t be searched or copied."),
+        ("Is a PDF or a Word file bigger?",
+         "In our test the PDF was smaller: 21 KB against 36 KB for two pages of text, and 1,808 KB against 6,179 KB with two large photos, because photos are stored at 300 pixels per printed inch."),
+        ("Should I apply for a job with a PDF or a Word document?",
+         "Send a PDF unless the employer or portal asks for Word: a PDF CV looks the same on every device. If a portal says it reads Word files, follow its instructions."),
+    ]),
+    "how-to-split-pdf-files": ("Splitting a PDF: common questions", [
+        ("How do I split one PDF into multiple files?",
+         "Upload it to [[split-pdf|Split PDF]]: every page becomes its own PDF, and a file with several pages comes back as one ZIP of page files in page order."),
+        ("Can I split a PDF for free?",
+         "Yes. Split PDF is free with no sign-up for files of up to 50 MB; a password-protected PDF needs an unprotected copy first."),
+    ]),
+    "heic-to-jpg-on-windows": ("HEIC on Windows: common questions", [
+        ("Can I get JPGs from an iPhone without a converter?",
+         "For new photos, yes: with Settings > Camera > Formats > Most Compatible the iPhone saves JPEGs, and its Transfer to Mac or PC setting on Automatic hands JPEGs to a PC when you move photos. Photos already stored as HEIC still need converting."),
+    ]),
+    "reduce-pdf-size-for-email": ("PDF size for email: common questions", [
+        ("How do I compress a 200 MB PDF?",
+         "Not with KuickKonvert: uploads are limited to 50 MB. Share a file that size as a link from Google Drive or OneDrive, as Google’s and Microsoft’s help pages suggest for large files."),
+        ("How do I reduce the MB of my PDF file?",
+         "If it holds scans or photos, compress it: our 3-page scan went from 5,355 KB to 501 KB on Smallest file. A PDF of typed text is usually small already, and a photo PDF that won’t shrink needs its photos resized before the PDF is made."),
+    ]),
+    "jpg-vs-jpeg": ("JPG vs JPEG: common questions", [
+        ("Is PNG better than JPG or JPEG?",
+         "It depends on the picture, not the spelling, since JPG and JPEG are one format. For photos, JPG gives much smaller files; for screenshots, text and logos, PNG keeps edges sharp and supports see-through backgrounds."),
+        ("Do I need to convert a JPG to a JPEG?",
+         "No. If a form wants the other spelling, rename the extension; nothing inside the file changes."),
+    ]),
+    "jpg-vs-pdf": ("JPG or PDF: common questions", [
+        ("Is a JPG the same as a PDF?",
+         "No. A JPG holds a single image, while a PDF holds pages of text, images or both, so several photos can travel as one PDF file."),
+        ("What is a disadvantage of JPG?",
+         "It is lossy: detail is thrown away each time it is saved, and sharp edges such as text pick up faint smudges. It also holds just one page, has no transparency, and text in it can’t be searched."),
+    ]),
+    "png-vs-pdf": ("PNG or PDF: common questions", [
+        ("Is PNG better quality than PDF?",
+         "Not as such. A PNG keeps every pixel of one image, and a PDF made from it with our tool keeps the same pixels, so it looks the same. A PDF made from a document holds real text, which stays sharp at any zoom."),
+        ("Can I change a PNG to a PDF?",
+         "Yes: [[png-to-pdf|PNG to PDF]] puts each PNG on its own page, in list order, and fills see-through areas with white. Text in a screenshot stays part of the picture, so it can’t be searched."),
+        ("Why is PNG not suitable for print?",
+         "A PNG can print well, since its lossless pixels keep text sharp, but it has no page size, so how big it comes out depends on the program printing it. A PDF prints at its own page size, which is why documents are usually sent as PDFs."),
+    ]),
+    "excel-vs-pdf": ("Excel or PDF: common questions", [
+        ("What is the difference between Excel and PDF?",
+         "A workbook holds cells, numbers and formulas that can be changed and recalculated; a PDF holds fixed pages that show only the results. Our test PDF kept every total but none of the 24 formulas."),
+        ("What is a disadvantage of sending Excel?",
+         "The file can be changed, and it looks different depending on the program and screen that open it, so a final invoice or report can be altered or shown differently. Hidden sheets, columns and notes also travel with it."),
+    ]),
+    "webp-vs-jpg-vs-png": ("WEBP, JPG and PNG: common questions", [
+        ("Is WEBP better than PNG?",
+         "For a website it is usually smaller: our screenshot was 20 KB as lossless WEBP against 113 KB as PNG. For uploads, email and print, PNG is accepted almost everywhere and WEBP isn’t yet."),
+        ("Does WEBP reduce quality?",
+         "Only when it is saved lossy. WEBP can also be lossless, keeping every pixel like PNG, and the .webp name doesn’t tell you which kind you have."),
+    ]),
+    "convert-word-document-to-pdf-on-iphone": ("Word to PDF on iPhone: common questions", [
+        ("Can I convert PDF to Word on an iPhone?",
+         "Yes, for PDFs with real text: open our [[pdf-to-word|PDF to Word converter]] in Safari, choose the PDF from the Files app and tap Convert. A scanned PDF comes back as a picture, because we don’t do OCR."),
+        ("How do I convert other files to PDF on my iPhone?",
+         "Open the matching tool in Safari — [[jpg-to-pdf|JPG to PDF]] for photos, [[excel-to-pdf|Excel to PDF]] or [[ppt-to-pdf|PowerPoint to PDF]] for Office files — choose the file and tap Convert. The iPhone’s Print route also works from a document’s preview."),
+    ]),
+}
+P4_NO_FAQ = {"pdf-to-excel-table-conversion-results", "photos-to-one-pdf-jpg-to-pdf-tips"}
+assert set(P4_FAQ) | P4_NO_FAQ == set(GUIDES_BY_SLUG) and not set(P4_FAQ) & P4_NO_FAQ
+for _slug, (_h2, _qs) in P4_FAQ.items():
+    _g = GUIDES_BY_SLUG[_slug]
+    _heads = {s["heading"] for s in _g["sections"]}
+    assert _h2 not in _heads, _slug
+    for _q, _a in _qs:
+        assert _q not in _heads, (_slug, _q)
+    _faq = {"heading": _h2, "paragraphs": [], "faq_block": True,
+            "subsections": [{"heading": _q, "paragraphs": [_a]} for _q, _a in _qs]}
+    _at = [i for i, s in enumerate(_g["sections"]) if s["heading"] == "How we tested"]
+    if _at:
+        _g["sections"].insert(_at[0], _faq)
+    else:
+        _g["sections"].append(_faq)

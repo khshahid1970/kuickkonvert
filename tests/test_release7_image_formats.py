@@ -72,12 +72,16 @@ def test_iphone_style_mpo_jpeg_still_opens(tmp_path):
 def test_heic_still_converts(tmp_path):
     pi_heif = pytest.importorskip("pi_heif")
     pi_heif.register_heif_opener()
+    # pi-heif (the library the site uses) can only READ HEIC, so the test can't
+    # create one. Use a tiny synthetic fixture instead (64x48 plain green, no
+    # metadata; made 19 Dec 2026 with pillow-heif outside the project) so this
+    # test always runs instead of being skipped.
+    import shutil
     p = tmp_path / "photo.heic"
-    try:
-        Image.new("RGB", (40, 30), (20, 120, 20)).save(p, "HEIF")
-    except Exception as exc:  # encoder not available in this build
-        pytest.skip(f"no HEIF encoder: {exc}")
+    shutil.copy(os.path.join(os.path.dirname(__file__), "fixtures", "kk-test-green-64x48.heic"), p)
     out = tmp_path / "out"
     out.mkdir()
     written = convert_images([str(p)], str(out), "JPEG", ["photo.jpg"])
     assert written and os.path.getsize(written[0]) > 0
+    with Image.open(written[0]) as im:
+        assert im.format == "JPEG" and im.size == (64, 48)

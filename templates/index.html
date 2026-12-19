@@ -4,8 +4,9 @@
 {% block structured_data %}
 {#- Release 10, F10-16 (approved 26 Nov 2026): the home page shows the 2-minute
     "All 21 tools" video; the old 29-second home video said "right in your browser". -#}
-{% set video = videos.get('all-tools') %}
-{% include "_video_jsonld.html" %}
+{#- R11 additions (19 Dec 2026, for approval): the "All 21 tools" video and its
+    transcript now appear on /tools only, so the home page and /tools no longer
+    repeat the same 30 transcript sentences. -#}
 {% endblock %}
 {% block content %}
 {% set tool_count = by_category.values()|map('length')|sum %}
@@ -55,8 +56,8 @@
 <section class="hero">
   <div class="wrap">
     <h1>Free Online PDF Converter - Convert to PDF</h1>
-    <p class="hero-sub">KuickKonvert is a free online file converter that turns Word docs into PDF, converts Excel, PowerPoint and image files to PDF, or turns PDF back into Word, Excel, PowerPoint and images — just upload from your browser, with nothing to install. No sign-up, and every file is deleted automatically after conversion. In our live tests on {{ r10_test_date_text }}, one conversion with each of the {{ tool_count }} tools took between 0.4 and 4.7 seconds, from upload to download.</p>
-    <div class="guide-meta tool-byline">Last checked <time datetime="{{ release10_date }}">{{ r10_date_text }}</time> by <a href="{{ url_for('about', _anchor='shahid-iqbal') }}">Shahid Iqbal</a> &middot; <a href="{{ url_for('how_we_test') }}">How we test</a></div>
+    <p class="hero-sub">KuickKonvert is a free online file converter that turns Word (DOC or DOCX), Excel and PowerPoint files into PDF — a PDF converter and PDF maker in one — or turns a PDF back into Word, Excel, PowerPoint, JPG or PNG. For images, convert HEIC, WEBP and PNG to JPG (JPEG), JPG to PNG, and JPG or PNG photos to PDF — just upload from your browser, with nothing to install. No sign-up, and every file is deleted automatically after conversion. In our live test on {{ r10_test_date_text }}, Word to PDF turned a 3-page, 36.1 KB document into a 41.2 KB PDF.</p>
+    <div class="guide-meta tool-byline">Last checked <time datetime="{{ r11_date }}">{{ r11_date_text }}</time> by <a href="{{ url_for('about', _anchor='shahid-iqbal') }}">Shahid Iqbal</a> &middot; <a href="{{ url_for('how_we_test') }}">How we test</a></div>
 
     <ul class="trust-strip">
       <li>
@@ -209,22 +210,23 @@
   </div>
 </section>
 
-{#- Release 10, F10-35: published test results in a table; F10-33: official sources. -#}
+{#- R11 every-page-under-15% pass (19 Dec 2026): the full published-results table lives on /guides
+    and /how-we-test; home shows four of the 26 Nov 2026 live tests in its own table (F10-35 kept). -#}
 <section class="guides-teaser home-tests">
   <div class="wrap wrap-narrow">
     <h2>What did our tests show?</h2>
-    <p class="section-sub">Every result on this site comes from a test we ran ourselves, with test files made on a computer.</p>
+    <p class="section-sub">Every figure on these pages comes from a conversion we ran ourselves, with test files made on a computer and the date of the test beside it. The full list of results is on our <a href="{{ url_for('guides_index', _anchor='tests') }}">guides page</a>, and <a href="{{ url_for('how_we_test') }}">How we test</a> explains the method.</p>
     <div class="guide-table-wrap">
       <table class="format-table guide-table">
-        <caption>Results from our own tests, by month of the test (<a href="{{ url_for('how_we_test') }}">how we test</a>)</caption>
-        <thead><tr><th scope="col">Tool</th><th scope="col">When</th><th scope="col">Test file</th><th scope="col">Result</th></tr></thead>
+        <caption>Four of our live tests, 26 November 2026</caption>
+        <thead><tr><th scope="col">Tool</th><th scope="col">We uploaded</th><th scope="col">We got back</th></tr></thead>
         <tbody>
-          {% for tool_name, when, file, result, gslug in r10_published_tests %}<tr><th scope="row"><a href="{{ url_for('guide_page', slug=gslug) }}">{{ tool_name }}</a></th><td>{{ when }}</td><td>{{ file }}</td><td>{{ result }}</td></tr>
+          {% for tslug, sent, got in home_live_tests %}<tr><th scope="row"><a href="{{ url_for('tool_page', slug=tslug) }}">{{ tools_by_slug[tslug].name }}</a></th><td>{{ sent }}</td><td>{{ got }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    <p>The documents are converted with <a href="https://www.libreoffice.org/" rel="noopener">LibreOffice</a> and PDFs are compressed with <a href="https://ghostscript.readthedocs.io/en/latest/VectorDevices.html" rel="noopener">Ghostscript</a>, on our server. <a href="{{ url_for('how_we_test') }}">How we test</a> has every published result.</p>
+    <p>The documents are converted with <a href="https://www.libreoffice.org/" rel="noopener">LibreOffice</a> and PDFs are compressed with <a href="https://ghostscript.readthedocs.io/en/latest/VectorDevices.html" rel="noopener">Ghostscript</a>, on our server.</p>
   </div>
 </section>
 
@@ -233,8 +235,8 @@
     <h2>Guides</h2>
     <p class="section-sub">Plain-English explanations of the file formats and conversion options behind these tools.</p>
     <ul class="guides-teaser-list">
-      {% for guide in guides %}
-      <li><a href="{{ url_for('guide_page', slug=guide.slug) }}">{{ guide.title }}</a></li>
+      {%- for guide in guides %}
+      <li><a href="{{ url_for('guide_page', slug=guide.slug) }}">{{ guide.get('link_label') or guide.title }}</a></li>
       {% endfor %}
     </ul>
     <a class="guides-teaser-more" href="{{ url_for('guides_index') }}">All guides &rarr;</a>
@@ -259,11 +261,11 @@
       </details>
       <details class="faq-item">
         <summary>Why does my file’s layout sometimes shift slightly after conversion?</summary>
-        <p>Two common reasons. First, fonts: if your file uses a font we don’t have installed, we substitute another one. Calibri, Cambria, Arial, Times New Roman and Courier New are replaced by metric-compatible fonts with the same letter widths, so line breaks stay the same; other fonts — including Aptos, Word’s newer default — are replaced by fonts with different widths, so text can rewrap. Second, PDF is a fixed-page format, while Word and PowerPoint are flowing formats — converting between them is a best-effort reconstruction, not a perfect one-to-one mapping, especially for complex layouts, bulleted lists, or unusual page sizes.</p>
+        <p>Two common reasons. First, fonts: a font our server doesn’t have is swapped for another. The five common Office fonts keep their line breaks; others, such as Aptos, Word’s newer default, can rewrap — our <a href="{{ url_for('guide_page', slug='why-pdf-layout-shifts') }}">guide to layout shifts</a> shows the test. Second, PDF is a fixed-page format, while Word and PowerPoint are flowing formats — converting between them is an approximate reconstruction, not a perfect one-to-one mapping, especially for complex layouts, bulleted lists, or unusual page sizes.</p>
       </details>
       <details class="faq-item">
         <summary>Is there a file size limit?</summary>
-        <p>Yes — up to 50 MB per upload (for tools that take several files, that is all files together). Some tools also have page or image limits, shown on each tool page. 50 MB comfortably covers the vast majority of everyday documents, spreadsheets, and presentations. Bigger files can’t be uploaded; for a very large PDF, save a smaller copy from the program that created it and convert that instead.</p>
+        <p>Yes — up to 50 MB per upload (for tools that take several files, that is all files together). Some tools also have page or image limits, shown on each tool page. For a larger PDF, compress or split it first. Bigger files can’t be uploaded; for a very large PDF, save a smaller copy from the program that created it and convert that instead.</p>
       </details>
       <details class="faq-item">
         <summary>Do I need to install anything or create an account?</summary>
@@ -273,11 +275,5 @@
   </div>
 </section>
 
-<section class="home-video">
-  <div class="wrap wrap-narrow">
-    {% set video = videos.get('all-tools') %}
-    {% include "_video.html" %}
-  </div>
-</section>
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/faq.js') }}"></script>
 {% endblock %}

@@ -44,7 +44,7 @@ def test_author_page_gone_from_sitemap_llms_and_pages():
     c = kk.app.test_client()
     sm = c.get("/sitemap.xml").data.decode()
     assert "/about/shahid-iqbal" not in sm
-    assert len(re.findall(r"<loc>", sm)) == 60
+    assert len(re.findall(r"<loc>", sm)) == 61      # Release 11: + the iPhone guide
     assert "/about/shahid-iqbal" not in c.get("/llms.txt").data.decode()
     assert "about/shahid-iqbal" not in config.STATIC_LASTMOD
 
@@ -57,7 +57,7 @@ def test_bylines_and_person_id_point_to_about():
         assert '<a href="/about#shahid-iqbal">Shahid Iqbal</a>' in main, path
     about = c.get("/about").data.decode()
     assert '"@id": "https://kuickkonvert.com/about#shahid-iqbal"' in about
-    assert '<p id="shahid-iqbal">' in about
+    assert 'id="shahid-iqbal"' in about           # Release 11 (A4): the bio is a <div>
     home = c.get("/").data.decode()
     assert '"founder": {"@id": "https://kuickkonvert.com/about#shahid-iqbal"}' in home
 

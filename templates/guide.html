@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ guide.seo_title }}{% endblock %}
 {% block description %}{{ guide.meta_description }}{% endblock %}
+{% block og_type %}article{% endblock %}
 {# Breadcrumb values from config.py go through tojson (11 Oct 2026, review
     F34): plain {{ }} HTML-escaped an apostrophe to &#39;, which JSON-LD
     readers take literally ("What&#39;s ..."). tojson writes a valid JSON
@@ -26,9 +27,13 @@
   "@type": "Article",
   "headline": {{ guide.title|tojson }},
   "description": {{ guide.meta_description|tojson }},
-  "datePublished": {{ guide.published|tojson }},
-  "dateModified": {{ (guide.updated or guide.published)|tojson }},
-  "image": ["{{ site_url }}{{ url_for('static', filename='img/og-image.png') }}"],
+  {#- Release 11, item 37: ISO 8601 date-time with the +05:00 offset where the
+      real time is known (dateModified of pages changed in R11; the new guide's
+      datePublished); otherwise the date. -#}
+  "datePublished": {{ (guide.get('date_published_iso') or guide.published)|tojson }},
+  "dateModified": {{ (guide.get('date_modified_iso') or guide.updated or guide.published)|tojson }},
+  {#- Release 11, item 10: the guide's own screenshot first, then the share image. -#}
+  "image": [{% if guide_shot %}"{{ site_url }}{{ url_for('static', filename='img/guides/' ~ guide_shot.file) }}", {% endif %}"{{ site_url }}{{ url_for('static', filename=og_image) }}"],
   "author": {"@type": "Person", "@id": "{{ site_url }}/about#shahid-iqbal", "name": {{ guide.get('author', 'Shahid Iqbal')|tojson }}, "url": "{{ site_url }}/about"},
   "publisher": {"@type": "Organization", "@id": "{{ site_url }}/#organization", "name": "KuickKonvert"},
   "mainEntityOfPage": {"@type": "WebPage", "@id": "{{ canonical_url }}"}{% if guide.sources %},
@@ -66,12 +71,30 @@
       &middot; <a href="{{ url_for('how_we_test') }}">How we test</a>
     </div>
     <p class="tool-page-desc">{{ guide.dek|tool_links }}</p>
+    {#- R11 P4 (19 Dec 2026): three key points under the opening paragraph (not a heading). -#}
+    {% if guide.in_short %}
+    <aside class="guide-in-short" aria-label="In short">
+      <p class="guide-in-short-title">In short</p>
+      <ul>
+        {% for point in guide.in_short %}<li>{{ point|tool_links }}</li>
+        {% endfor %}
+      </ul>
+    </aside>
+    {% endif %}
 
     <section class="tool-info guide-body">
       {% for section in guide.sections %}
       <h2>{{ section.heading }}</h2>
       {% for para in section.paragraphs %}
       <p>{{ para|tool_links }}</p>
+      {% endfor %}
+      {#- R11 P4: H3 sub-headings inside long sections, and the questions block
+          (visible questions only; no FAQPage schema). -#}
+      {% for sub in section.subsections or [] %}
+      <h3>{{ sub.heading }}</h3>
+      {% for para in sub.paragraphs %}
+      <p>{{ para|tool_links }}</p>
+      {% endfor %}
       {% endfor %}
       {#- Optional numbered steps (Release 7 how-to guides). -#}
       {% if section.steps %}
@@ -100,6 +123,15 @@
       {% if section.table.note %}<p class="guide-table-note">{{ section.table.note }}</p>{% endif %}
       {% endif %}
       {#- Release 10, F10-48: optional links under a section (the Zenodo test data). -#}
+      {#- Release 11, item 10 (G2c-2): one KuickKonvert screenshot per guide,
+          below the first section it illustrates (never the first thing on the
+          page), lazy-loaded, with its size set. -#}
+      {% if guide_shot and section.heading == guide_shot.after %}
+      <figure class="guide-shot">
+        <img src="{{ url_for('static', filename='img/guides/' ~ guide_shot.file) }}" alt="{{ guide_shot.alt }}" width="{{ guide_shot.width }}" height="{{ guide_shot.height }}" loading="lazy" decoding="async">
+        {% if guide_shot.caption %}<figcaption>{{ guide_shot.caption }}</figcaption>{% endif %}
+      </figure>
+      {% endif %}
       {% if section.links %}
       <ul class="related-tools-list guide-sources">
         {% for label, url in section.links %}<li><a href="{{ url }}" rel="noopener">{{ label }}</a></li>
@@ -133,7 +165,7 @@
       <h2>Related guides</h2>
       <ul class="related-tools-list">
         {% for rg in related_guides %}
-        <li><a href="{{ url_for('guide_page', slug=rg.slug) }}">{{ rg.title }}</a></li>
+        <li><a href="{{ url_for('guide_page', slug=rg.slug) }}">{{ rg.get('link_label') or rg.title }}</a></li>
         {% endfor %}
       </ul>
       {% endif %}

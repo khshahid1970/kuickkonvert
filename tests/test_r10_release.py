@@ -83,9 +83,9 @@ def test_sitemap_has_60_urls_with_new_pages():
     client = kk.app.test_client()
     sm = client.get("/sitemap.xml").data.decode()
     locs = re.findall(r"<loc>(.*?)</loc>", sm)
-    assert len(locs) == len(set(locs)) == 60
+    assert len(locs) == len(set(locs)) == 61     # Release 11: + the iPhone guide
     path = "/how-we-test"
-    assert f"<loc>https://kuickkonvert.com{path}</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm
+    assert f"<loc>https://kuickkonvert.com{path}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm   # R11: screenshot
     html = client.get(path).data.decode()
     assert f'<link rel="canonical" href="https://kuickkonvert.com{path}">' in html
     assert "/about/shahid-iqbal" not in sm
@@ -105,7 +105,7 @@ def test_one_person_id_and_author_links():
     assert re.search(r'<div class="guide-meta">\s*By <a href="/about#shahid-iqbal">Shahid Iqbal</a>', guide)
     about = client.get("/about").data.decode()
     assert f'"@id": "{pid}"' in about and '"url": "https://kuickkonvert.com/about"' in about
-    assert '<p id="shahid-iqbal">KuickKonvert is a production of Shahid Iqbal.' in about
+    assert '<div id="shahid-iqbal" class="founder">' in about and 'founded in Islamabad, Pakistan, in August 2026 by Shahid Iqbal' in about  # R11 A4
     r = client.get("/about/shahid-iqbal")
     assert r.status_code == 301 and r.headers["Location"].endswith("/about")
 
@@ -185,8 +185,9 @@ def test_part3_fact_fixes():
     contact = client.get("/contact").data.decode()
     assert "HEIC to JPG, WEBP to JPG, PNG to JPG and JPG to PNG take up to 20 images at a time" in contact
     assert "PDF to Word and PDF to Excel convert up to 200 pages" in contact
-    assert "Up to 50 MB per upload</td>" in client.get("/tools/word-to-pdf").data.decode()
-    assert "Up to 50 MB per upload (all files together)</td>" in client.get("/tools/merge-pdf").data.decode()
+    # R11 (19 Dec 2026, P2): one wording for single- and multi-file tools.
+    assert "Up to 50 MB in total per upload</td>" in client.get("/tools/word-to-pdf").data.decode()
+    assert "Up to 50 MB in total per upload</td>" in client.get("/tools/merge-pdf").data.decode()
     assert 'maxlength="120"' in client.get("/tools/watermark-pdf").data.decode()
     assert 'alt="KuickKonvert on LaunchNest"' in client.get("/", headers={"CF-IPCountry": "US"}).data.decode()
     for path in ("/tools/protect-pdf", "/guides/pdf-password-protection-explained", "/guides/why-pdf-layout-shifts"):
@@ -214,8 +215,13 @@ def test_csp_has_no_unsafe_eval():
 
 # ---- F10-16 (approved 26 Nov 2026): home page shows the "All 21 tools" video -------------
 def test_home_video_is_all_tools():
-    html = kk.app.test_client().get("/", headers={"CF-IPCountry": "US"}).data.decode()
+    # R11 additions (19 Dec 2026): the "All 21 tools" video and transcript are on /tools only.
+    c = kk.app.test_client()
+    html = c.get("/tools", headers={"CF-IPCountry": "US"}).data.decode()
     assert "1E_AUIg4tZk" in html and "p8tYDhRRQHc" not in html
+    home = c.get("/", headers={"CF-IPCountry": "US"}).data.decode()
+    assert "1E_AUIg4tZk" not in home and "Read the transcript" not in home
+    html = html + home
     assert "right in your browser" not in html
 
 
@@ -435,19 +441,21 @@ def test_tool_pages_byline_figure_tests_step2_sources():
         slug = t["slug"]
         html = c.get(f"/tools/{slug}").data.decode()
         # F10-07/F10-34: byline, date = sitemap lastmod = release day
-        assert (f'Last checked <time datetime="{config.RELEASE10_DATE}">{config.R10_DATE_TEXT}</time> by '
+        # Release 11: every tool page changed (item 11), so its date is the R11 day.
+        assert (f'Last checked <time datetime="{config.R11_DATE}">{config.R11_DATE_TEXT}</time> by '
                 f'<a href="/about#shahid-iqbal">Shahid Iqbal</a>') in html, slug
         assert '<a href="/how-we-test">How we test</a>' in html, slug
-        assert f"/tools/{slug}</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm, slug
+        assert f"/tools/{slug}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, slug
         # F10-29/F10-36: a dated, measured figure in the first paragraph
         desc = re.search(r'<p class="tool-page-desc">(.*?)</p>', html, re.S).group(1)
-        assert "26 November 2026" in desc and re.search(r"\d+(\.\d+)? (KB|seconds|pixels)", desc), slug
+        assert "26 November 2026" in desc and re.search(r"\d+(\.\d+)? (KB|pixels|words)", desc), slug
+        assert not re.search(r"\d seconds", desc), slug                    # R11 C6: no times
         # F10-30/F10-35: at least 3 dated results in a table
         table = re.search(r"<h2>What did our .*? tests show\?</h2>.*?<tbody>(.*?)</tbody>", html, re.S)
         assert table and table.group(1).count("<tr>") >= 3, slug
-        assert any(w.startswith("Live site: ") for _, _, w in t["r10_tests"]), slug     # R4 speed figure
-        # point 5: a tool-specific step 2 with the measured time
-        assert t["r10_step2"] in _h.unescape(html) and "seconds" in t["r10_step2"], slug
+        assert any(w == "Live site" for _, _, w in t["r10_tests"]), slug       # R11 C6: no speed figure
+        # point 5: a tool-specific step 2 (Release 11, C6: without the measured time)
+        assert t["r10_step2"] in _h.unescape(re.sub(r"<[^>]+>", "", html)) and "seconds" not in t["r10_step2"], slug
         step2s.add(t["r10_step2"])
         assert "usually takes a few seconds" not in html, slug
         # F10-33: two official sources, https only
@@ -509,11 +517,13 @@ def test_guides_r10_structure_and_dates():
         # F10-13: visible date = Article dateModified = sitemap lastmod
         art = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
                if '"Article"' in b][0]
-        assert art["dateModified"] == config.RELEASE10_DATE, slug
-        assert f'Updated <time datetime="{config.RELEASE10_DATE}"' in main, slug
-        assert f"/guides/{slug}</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm, slug
+        # Release 11 (items 10, 37): every guide changed; dateModified carries the time and +05:00.
+        assert art["dateModified"] == config.R11_DATETIME, slug
+        if g["published"] != g["updated"]:      # a new guide shows only its Published date
+            assert f'Updated <time datetime="{config.R11_DATE}"' in main, slug
+        assert f"/guides/{slug}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, slug
         assert "[[" not in main, slug
-    assert f"/guides</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm
+    assert f"/guides</loc><lastmod>{config.R11_DATE}</lastmod>" in sm      # R11: the iPhone guide joined the list
 
 
 def test_guides_r10_links_paa_datasets_tests():
@@ -535,12 +545,17 @@ def test_guides_r10_links_paa_datasets_tests():
         html = c.get(f"/guides/{slug}").data.decode()
         assert f'href="https://doi.org/10.5281/zenodo.{doi}"' in html, slug              # F10-48
         assert "Suggested citation: Iqbal, S. (2026)." in html, slug
-    for slug in ("merge-pdf-in-the-right-order", "pdf-password-protection-explained",
-                 "pdf-to-excel-table-conversion-results", "powerpoint-to-pdf-and-back",
-                 "split-and-rotate-pdf-pages", "what-happens-to-your-file", "how-to-split-pdf-files",
-                 "heic-to-jpg-on-windows"):
+    for slug in ("pdf-to-excel-table-conversion-results", "what-happens-to-your-file"):
         html = c.get(f"/guides/{slug}").data.decode()
         assert "Our tests on 26 November 2026" in html and html.count("<tr>") >= 4, slug  # F10-35
+    # R11 additions (19 Dec 2026): these guides no longer repeat the tool page's 26 November table;
+    # one sentence links to it instead.
+    for slug, tool in (("merge-pdf-in-the-right-order", "merge-pdf"), ("pdf-password-protection-explained", "protect-pdf"),
+                       ("powerpoint-to-pdf-and-back", "ppt-to-pdf"), ("split-and-rotate-pdf-pages", "split-pdf"),
+                       ("how-to-split-pdf-files", "split-pdf"), ("heic-to-jpg-on-windows", "heic-to-jpg")):
+        html = _h.unescape(c.get(f"/guides/{slug}").data.decode())
+        assert "Our tests on 26 November 2026" not in html and "26 November 2026" in html, slug
+        assert f'href="/tools/{tool}"' in html, slug
     # the clean-up sentence matches the code (5-minute timer, R10 option 2)
     html = c.get("/guides/what-happens-to-your-file").data.decode()
     assert "every 5 minutes while the server is running" in html and "at most every 30 minutes" not in html
@@ -556,19 +571,27 @@ def test_part6_hub_pages():
                             ("/contact", "contact", "Last updated"), ("/link-to-us", "link-to-us", "Last updated")):
         html = c.get(path).data.decode()
         main = re.search(r"<main\b.*?</main>", html, re.S).group(0)
-        assert f'{kind} <time datetime="{config.RELEASE10_DATE}">{config.R10_DATE_TEXT}</time> by <a href="/about#shahid-iqbal">Shahid Iqbal</a>' in main, path
-        assert f"<loc>{config.SITE_URL}{path if path != '/' else '/'}</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm, path
+        # Release 11: home, /tools, /guides and /about changed; /contact and /link-to-us did not.
+        d, dt = ((config.R11_DATE, config.R11_DATE_TEXT) if path in ("/", "/tools", "/guides", "/about")
+                 else (config.RELEASE10_DATE, config.R10_DATE_TEXT))
+        assert f'{kind} <time datetime="{d}">{dt}</time> by <a href="/about#shahid-iqbal">Shahid Iqbal</a>' in main, path
+        assert f"<loc>{config.SITE_URL}{path if path != '/' else '/'}</loc><lastmod>{d}</lastmod>" in sm, path
         heads = re.findall(r"<h2[^>]*>(.*?)</h2>", main, re.S)
         assert sum(re.sub(r"<[^>]+>", "", h).strip().endswith("?") for h in heads) >= 2, (path, heads)   # F10-37
         assert "<table" in main, path
     # F10-36: a figure in the first paragraph of home, hubs and About
+    # Release 11 (C6 + side effects, 16 Dec 2026): the times are gone; home, /tools and
+    # /about quote a size result from the 26 Nov live tests instead.
     for path, cls in (("/", "hero-sub"), ("/tools", "tool-page-desc"), ("/guides", "tool-page-desc")):
         html = c.get(path).data.decode()
         first = re.search(rf'<p class="{cls}">(.*?)</p>', html, re.S).group(1)
         assert re.search(r"\d+(\.\d+)? (seconds|KB|MB)", first), path
+    for path in ("/", "/tools", "/about"):
+        assert not re.search(r"\d seconds", re.sub(r"<[^>]+>", "", c.get(path).data.decode()).split("Video")[0]), path
     about = c.get("/about").data.decode()
     first_p = re.search(r"<h1>About KuickKonvert</h1>.*?<p>(.*?)</p>", about, re.S).group(1)
-    assert "0.4 and 4.7 seconds" in first_p
+    assert "You upload from any web browser; the conversion runs on our server" in first_p   # R11 W-a
+    assert "a 2,774.9 KB photo into a 1,848.1 KB JPG" in first_p
     # F10-39: limits and a live result for all 21 tools on /tools
     tools = c.get("/tools").data.decode()
     sec = tools.split('id="limits-and-tests"')[1].split("</table>")[0]
@@ -579,7 +602,7 @@ def test_part6_hub_pages():
            if '"Organization"' in b][0]
     for _, url in config.R10_SAMEAS_ADD:
         assert url in org["sameAs"] and f'href="{url}"' in about, url
-    assert len(org["sameAs"]) == 18
+    assert len(org["sameAs"]) == 19   # R11 V1: + Vimeo
     # counsel-verbatim About sections unchanged
     assert "KuickKonvert's underlying application source code is published under the GNU Affero General Public License v3 (AGPL-3.0)." in about
     # F10-26: llms.txt

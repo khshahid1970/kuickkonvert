@@ -65,7 +65,11 @@ def test_titles_and_descriptions_unique(pages):
 
 
 def test_title_length(pages):
-    bad = {k: len(p["title"]) for k, p in pages.items() if len(p["title"]) > 60}
+    # Release 11: the iPhone guide's title was approved as "How to Convert a Word
+    # Document to PDF on an iPhone | KuickKonvert" (65 characters, 14 Dec 2026).
+    # Google sets no title length limit; every other page stays at 60 or fewer.
+    bad = {k: len(p["title"]) for k, p in pages.items()
+           if len(p["title"]) > (65 if k == "/guides/convert-word-document-to-pdf-on-iphone" else 60)}
     assert not bad, bad
 
 
@@ -537,7 +541,8 @@ def test_r7_78_official_sources_and_r7_79_links(pages):
     # Release 9 (21 Nov 2026): Microsoft/Google/Apple help pages added to the
     # Word-to-PDF and photos-to-one-PDF guides: 16 + 2 = 18.
     # Release 10 (F10-33, 26 Nov 2026): every guide now cites at least 2 official sources.
-    assert len(with_sources) == 30, with_sources
+    # Release 11: the new iPhone guide cites Apple and LibreOffice: 31.
+    assert len(with_sources) == 31, with_sources
     for slug in with_sources:
         p = pages[f"/guides/{slug}"]
         assert "<h2>Official sources</h2>" in p["main"], slug
@@ -681,11 +686,12 @@ def test_r7_86_pdf_to_word_guide_sections(pages):
         "Two kinds of PDF that look the same",
         "How can you tell which one you have?",   # R10 F10-37
         "How to open a PDF in Word, step by step",   # Release 9, C3 (21 Nov 2026)
-        "What we measured",
+        "What we measured with text and scanned PDFs",
         "Which method to use",
         "What can you do with a scanned PDF?",   # R10 F10-37
         "Before you convert: prepare the PDF",
         "Keeping the formatting: what carries over to Word",
+        "Scanned PDFs and Word: common questions",   # R11 P4 (19 Dec 2026): visible PAA questions
     ]
     p = pages["/guides/pdf-to-word-text-vs-scanned"]
     main = p["main"]
@@ -701,4 +707,4 @@ def test_r7_86_pdf_to_word_guide_sections(pages):
                 "guaranteed", "100%", "unlimited", "secure", " fast "):
         assert bad not in low, bad
     # Release 9 (21 Nov 2026) added a how-to section, so the guide now shows R9_DATE.
-    assert f'Updated <time datetime="{config.RELEASE10_DATE}"' in p["html"]
+    assert f'Updated <time datetime="{config.R11_DATE}"' in p["html"]   # R11: screenshot added

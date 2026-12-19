@@ -20,6 +20,9 @@
   const minFiles = parseInt(form.dataset.minFiles, 10) || 1;
   const maxFiles = parseInt(form.dataset.maxFiles, 10) || 0;
   const typesText = (document.getElementById("upload-limits") || {}).textContent || "";
+  // Release 11, item 36: on HEIC to JPG only, a .jpg/.jpeg (what an iPhone can
+  // send from Photo Library) gets its own message instead of "wrong type".
+  const alreadyJpgText = form.dataset.alreadyJpg || "";
 
   let selectedFiles = [];
 
@@ -200,7 +203,11 @@
     }
     renderFileList();
     if (incoming.length > 0) ga4("file_selected");
-    if (rejected > 0) {
+    const rejectedFiles = all.filter((f) => !extOk(f.name));
+    if (rejected > 0 && alreadyJpgText && rejectedFiles.every((f) => /\.jpe?g$/i.test(f.name))) {
+      ga4("conversion_blocked", { error_type: "unsupported", error_code: "already_jpg" });
+      setStatus(escapeHtml(alreadyJpgText), "error");
+    } else if (rejected > 0) {
       ga4("conversion_blocked", { error_type: "unsupported", error_code: "wrong_type" });
       const which = rejected === 1 ? "That file isn’t" : `${rejected} files aren’t`;
       setStatus(escapeHtml(`${which} the right type for this tool. Accepted: ${typesText.split("·")[0].trim()}.`), "error");

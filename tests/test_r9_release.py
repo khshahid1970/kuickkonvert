@@ -41,11 +41,16 @@ def test_tool_pages_show_device_steps_and_fixes():
         t = config.TOOLS_BY_SLUG[slug]
         html = _get(f"/tools/{slug}")
         assert f"<h2>{t['device_steps']['heading']}</h2>" in html, slug
+        # R11 (19 Dec 2026, P2): each device keeps its tool-specific step; the generic
+        # download sentence moved to one shared tip under the how-to steps, and the
+        # sub-headings name the tool ("JPG to PDF on an iPhone or iPad").
+        assert 'class="how-to-tip"' in html, slug
         for label, steps in t["device_steps"]["devices"]:
-            assert f"<h3>{label}</h3>" in html and len(steps) == 2, slug
+            assert f"<h3>{label}</h3>" in html and len(steps) == 1, slug
+            assert label.startswith(t["name"] + " on "), (slug, label)
         assert f"<h2>{t['troubleshooting']['heading']}</h2>" in html, slug
         assert len(t["troubleshooting"]["fixes"]) >= 4, slug
-        assert f"/tools/{slug}</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm, slug   # R10 part 4
+        assert f"/tools/{slug}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, slug   # R11 item 11
 
 
 def _upd(slug):
@@ -87,12 +92,12 @@ def test_guides_have_how_to_sections():
         assert not _banned(text), (slug, _banned(text))
         html = _get(f"/guides/{slug}")
         assert f"<h2>{sec['heading']}</h2>" in html, slug
-        assert f'Updated <time datetime="{config.RELEASE10_DATE}"' in html, slug   # R10 part 5
+        assert f'Updated <time datetime="{config.R11_DATE}"' in html, slug   # R11: every guide has a screenshot
         assert "[[" not in _visible(html), slug                  # tool links rendered
 
 
 def test_guide_sources_and_no_duplicate_pages():
-    assert len(config.GUIDES) == 30                              # updated, not duplicated
+    assert len(config.GUIDES) == 31                              # updated, not duplicated; R11 + the iPhone guide
     for slug in ("word-to-pdf-what-carries-over", "photos-to-one-pdf-jpg-to-pdf-tips"):
         html = _get(f"/guides/{slug}")
         assert "<h2>Official sources</h2>" in html
@@ -126,7 +131,7 @@ def test_limits_row_on_every_tool_page():
         assert t.get("limits"), t["slug"]
         assert '<th scope="row">Limits</th>' in html, t["slug"]
         assert not _banned(t["limits"]), t["slug"]
-        assert f"/tools/{t['slug']}</loc><lastmod>{config.RELEASE10_DATE}</lastmod>" in sm, t["slug"]   # R10 part 4
+        assert f"/tools/{t['slug']}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, t["slug"]   # R11 item 11
     lim = config.R9_TOOL_LIMITS
     assert "20 images" in lim["heic-to-jpg"] and "65 megapixels" in lim["png-to-jpg"]
     assert "50 pages" in lim["pdf-to-jpg"] and "50 pages" in lim["pdf-to-ppt"]

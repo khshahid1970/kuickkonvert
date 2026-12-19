@@ -56,10 +56,17 @@ EXPOSE 8080
 # --max-requests: each worker is replaced with a fresh process after about
 # 200 requests, so memory that Python keeps after a large conversion is
 # handed back to the system (added 2026-10-05 after out-of-memory restarts).
+# Release 11 (B9-fix, approved 14 Dec 2026): --max-requests raised from 200 to
+# 2000 and --max-requests-jitter from 50 to 500. Render Metrics (8-14 Dec) showed
+# 14 x 502 in 31,650 requests, and the 502s seen on 26 Nov and 14 Dec matched
+# both workers restarting together (about 50 restarts in 11 hours). Ten times
+# fewer restarts makes that less likely; memory use was 0.2-0.4 GB of 2 GB.
+# Keep-alive, workers, threads and timeout are unchanged (one change at a time).
+# Measure 502s for 7 days after deploy against 14/31,650; rollback = 200/50.
 # --keep-alive 120 (Release 10.3, 26 Nov 2026): Gunicorn's default is 2 s. Behind
 # Render's proxy, an idle connection that Gunicorn closes while the proxy still
 # reuses it can surface as an occasional 502 (16 of 32,841 requests, 20-26 Nov).
 # Gunicorn's docs: "When Gunicorn is deployed behind a load balancer, it often
 # makes sense to set this to a higher value." Render does not publish its proxy
 # idle timeout, so 120 s is a tested setting, compared against that baseline.
-CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "180", "--keep-alive", "120", "--max-requests", "200", "--max-requests-jitter", "50"]
+CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "180", "--keep-alive", "120", "--max-requests", "2000", "--max-requests-jitter", "500"]
