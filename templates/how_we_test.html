@@ -16,6 +16,23 @@
   ]
 }
 </script>
+{#- Release 11.1, item 1: Article markup for this page. Values match the
+    visible page: H1, meta description, byline and its Published/Updated dates
+    (schema only, so no date moves). -#}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "How We Test KuickKonvert’s Tools",
+  "description": "How KuickKonvert tests its free file tools: our test files, method and dated results, plus downloadable test data on Zenodo. Results from our own conversions.",
+  "datePublished": {{ published|tojson }},
+  "dateModified": {{ r11_datetime|tojson }},
+  "image": [{% if r11_how_we_test_shot %}"{{ site_url }}{{ url_for('static', filename='img/guides/' ~ r11_how_we_test_shot.file) }}", {% endif %}"{{ site_url }}{{ url_for('static', filename=og_image) }}"],
+  "author": {"@type": "Person", "@id": "{{ site_url }}/about#shahid-iqbal", "name": "Shahid Iqbal", "url": "{{ site_url }}/about"},
+  "publisher": {"@type": "Organization", "@id": "{{ site_url }}/#organization", "name": "KuickKonvert"},
+  "mainEntityOfPage": {"@type": "WebPage", "@id": "{{ canonical_url }}"}
+}
+</script>
 {% endblock %}
 {% macro nice_date(iso) -%}
 {%- set parts = iso.split('-') -%}
@@ -46,7 +63,7 @@
       {#- Release 11, item 10 (G2c-2): a screenshot of one of our test runs. -#}
       {% if r11_how_we_test_shot %}{% set shot = r11_how_we_test_shot %}
       <figure class="guide-shot">
-        <img src="{{ url_for('static', filename='img/guides/' ~ shot.file) }}" alt="{{ shot.alt }}" width="{{ shot.width }}" height="{{ shot.height }}" loading="lazy" decoding="async">
+        <img src="{{ url_for('static', filename='img/guides/' ~ shot.file) }}" alt="{{ shot.alt }}" width="{{ shot.width }}" height="{{ shot.height }}" decoding="async">
         <figcaption>{{ shot.caption }}</figcaption>
       </figure>
       {% endif %}

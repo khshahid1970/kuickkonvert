@@ -145,7 +145,7 @@ def test_p4_questions_block_and_no_faqpage_schema():
         assert f"<h2>{blocks[0]['heading']}</h2>" in html, g["slug"]
         for sub in blocks[0]["subsections"]:
             assert f"<h3>{sub['heading']}</h3>" in html, (g["slug"], sub["heading"])
-    assert with_faq == 29
+    assert with_faq == 30   # Release 11.1, item 5: the photos guide gained its questions
 
 
 def test_p4_h3_subheadings_in_long_sections():

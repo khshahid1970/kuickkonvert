@@ -128,7 +128,7 @@
           page), lazy-loaded, with its size set. -#}
       {% if guide_shot and section.heading == guide_shot.after %}
       <figure class="guide-shot">
-        <img src="{{ url_for('static', filename='img/guides/' ~ guide_shot.file) }}" alt="{{ guide_shot.alt }}" width="{{ guide_shot.width }}" height="{{ guide_shot.height }}" loading="lazy" decoding="async">
+        <img src="{{ url_for('static', filename='img/guides/' ~ guide_shot.file) }}" alt="{{ guide_shot.alt }}" width="{{ guide_shot.width }}" height="{{ guide_shot.height }}" decoding="async">
         {% if guide_shot.caption %}<figcaption>{{ guide_shot.caption }}</figcaption>{% endif %}
       </figure>
       {% endif %}

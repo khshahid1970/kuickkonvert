@@ -69,4 +69,5 @@ def test_release10_dates_unchanged_elsewhere():
     # Only the Privacy Notice date moves; Release 10 dates shown elsewhere stay 26 Nov 2026.
     assert config.R10_DATE_TEXT == "26 November 2026"
     assert config.RELEASE10_DATE == "2026-11-26"
-    assert config.STATIC_LASTMOD["privacy"] == config.RELEASE10_5_DATE
+    # Release 11.1 (21 Dec 2026): the notice changed again (section 10, LaunchNest badge removed).
+    assert config.STATIC_LASTMOD["privacy"] == config.R11_1_PRIVACY_DATE

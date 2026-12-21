@@ -44,7 +44,7 @@ from config import (
     RELATED_GUIDES, HOME_LASTMOD, TOOLS_LASTMOD, RELEASE5_DATE, GUIDES_LINKS_LASTMOD, GUIDES_MARKUP_LASTMOD, STATIC_LASTMOD,
     RELEASE_DATE_TEXT, TERMS_UPDATED_TEXT, CONSENT_VERSION, CONSENT_MAX_AGE_DAYS, CONSENT_MODE_TYPE,
     ADS_DATA_REDACTION, LAUNCHNEST_CONSENT_REGIONS, UPLOAD_NOTES,
-    R11_DATE, R11_DATE_TEXT, R11_OG_IMAGES, R11_OG_DEFAULT_ALT, R11_GUIDE_SHOTS, R11_HOW_WE_TEST_SHOT,
+    R11_DATE, R11_DATE_TEXT, R11_DATETIME, R11_OG_IMAGES, R11_OG_DEFAULT_ALT, R11_GUIDE_SHOTS, R11_HOW_WE_TEST_SHOT,
 )
 from converters.utils import job_workspace, safe_name, change_ext, sweep_stale_temp
 from converters.isolate import run_isolated, JobFailed, TOO_LARGE_MESSAGE, IMAGE_TOO_LARGE_MESSAGE
@@ -326,7 +326,7 @@ _CSP_DIRECTIVES = (
     "script-src 'nonce-{nonce}' 'unsafe-inline' 'strict-dynamic' https: http:; "
     "style-src 'self'; "
     "img-src 'self' data: https: https://www.googletagmanager.com https://*.google-analytics.com https://www.googleadservices.com "
-    "https://googleads.g.doubleclick.net https://*.g.doubleclick.net https://pagead2.googlesyndication.com " + _GOOGLE_TLDS + " https://launchnest.io; "
+    "https://googleads.g.doubleclick.net https://*.g.doubleclick.net https://pagead2.googlesyndication.com " + _GOOGLE_TLDS + "; "
     "connect-src 'self' https: https://www.googletagmanager.com https://*.google-analytics.com https://www.googleadservices.com "
     "https://googleads.g.doubleclick.net https://*.g.doubleclick.net https://pagead2.googlesyndication.com https://ad.doubleclick.net " + _GOOGLE_TLDS + "; "
     "font-src 'self'; "
@@ -659,7 +659,21 @@ def inject_site_url():
             "tool_count": len(TOOLS),
             # Release 11: the date shown on pages whose content changed in R11
             # (home, /tools, /guides, /about and the tool pages).
-            "r11_date": R11_DATE, "r11_date_text": R11_DATE_TEXT}
+            "r11_date": R11_DATE, "r11_date_text": R11_DATE_TEXT,
+            # Release 11.1: the home page's own date (its byline follows HOME_LASTMOD).
+            "home_lastmod": HOME_LASTMOD}
+
+
+_R111_MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+                "August", "September", "October", "November", "December"]
+
+
+@app.template_filter("nice_date")
+def nice_date_filter(iso):
+    """Release 11.1: "2026-12-21" -> "21 December 2026" (page bylines follow each
+    page's own date, so a page changed in R11.1 shows its own day)."""
+    y, m, d = str(iso)[:10].split("-")
+    return f"{int(d)} {_R111_MONTHS[int(m) - 1]} {y}"
 
 
 @app.context_processor
@@ -1370,6 +1384,7 @@ def link_to_us():
 def how_we_test():
     return render_template("how_we_test.html", canonical_url=f"{SITE_URL}/how-we-test",
                            published=RELEASE10_DATE,
+                           r11_datetime=R11_DATETIME,                   # Release 11.1, item 1
                            r11_how_we_test_shot=R11_HOW_WE_TEST_SHOT)   # Release 11, item 10
 
 
@@ -1389,6 +1404,21 @@ def favicon():
     response = send_from_directory(
         os.path.join(app.static_folder, "img"), "favicon.ico",
         mimetype="image/vnd.microsoft.icon",
+    )
+    response.headers["Cache-Control"] = "public, max-age=604800"
+    return response
+
+
+# Release 11.1, item 10: iOS and some crawlers ask for the touch icon at the site
+# root even though every page declares /static/img/apple-touch-icon.png (both
+# root paths returned 404 on 21 Dec 2026). Serve the same 180 x 180 PNG.
+@app.route("/apple-touch-icon.png")
+@app.route("/apple-touch-icon-precomposed.png")
+@limiter.exempt
+def apple_touch_icon():
+    response = send_from_directory(
+        os.path.join(app.static_folder, "img"), "apple-touch-icon.png",
+        mimetype="image/png",
     )
     response.headers["Cache-Control"] = "public, max-age=604800"
     return response

@@ -189,7 +189,8 @@ def test_part3_fact_fixes():
     assert "Up to 50 MB in total per upload</td>" in client.get("/tools/word-to-pdf").data.decode()
     assert "Up to 50 MB in total per upload</td>" in client.get("/tools/merge-pdf").data.decode()
     assert 'maxlength="120"' in client.get("/tools/watermark-pdf").data.decode()
-    assert 'alt="KuickKonvert on LaunchNest"' in client.get("/", headers={"CF-IPCountry": "US"}).data.decode()
+    # Release 11.1, item 11: the LaunchNest badge was removed.
+    assert "launchnest" not in client.get("/", headers={"CF-IPCountry": "US"}).data.decode().lower()
     for path in ("/tools/protect-pdf", "/guides/pdf-password-protection-explained", "/guides/why-pdf-layout-shifts"):
         assert "Adobe" not in client.get(path).data.decode(), path
     assert "download is ready" not in (ROOT / "config.py").read_text(encoding="utf-8")
@@ -442,10 +443,13 @@ def test_tool_pages_byline_figure_tests_step2_sources():
         html = c.get(f"/tools/{slug}").data.decode()
         # F10-07/F10-34: byline, date = sitemap lastmod = release day
         # Release 11: every tool page changed (item 11), so its date is the R11 day.
-        assert (f'Last checked <time datetime="{config.R11_DATE}">{config.R11_DATE_TEXT}</time> by '
+        # Release 11.1: Word to PDF changed again (items 3, 6, 7), so it shows the R11.1 day.
+        _d, _dt = ((config.R11_1_DATE, config.R11_1_DATE_TEXT) if slug == "word-to-pdf"
+                   else (config.R11_DATE, config.R11_DATE_TEXT))
+        assert (f'Last checked <time datetime="{_d}">{_dt}</time> by '
                 f'<a href="/about#shahid-iqbal">Shahid Iqbal</a>') in html, slug
         assert '<a href="/how-we-test">How we test</a>' in html, slug
-        assert f"/tools/{slug}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, slug
+        assert f"/tools/{slug}</loc><lastmod>{_d}</lastmod>" in sm, slug
         # F10-29/F10-36: a dated, measured figure in the first paragraph
         desc = re.search(r'<p class="tool-page-desc">(.*?)</p>', html, re.S).group(1)
         assert "26 November 2026" in desc and re.search(r"\d+(\.\d+)? (KB|pixels|words)", desc), slug
@@ -489,7 +493,8 @@ def test_c2_videos_on_six_tool_pages():
         assert f'data-yt="{vid}"' in html and 'data-wide="1"' in html, slug
         assert f'href="https://www.youtube.com/watch?v={vid}"' in html, slug
         assert f"/static/img/video/c2-{slug}.jpg" in html and 'width="320" height="180"' in html, slug
-        assert "Read the transcript" not in html, slug
+        # Release 11.1, item 6: Word to PDF now shows its video's own captions.
+        assert ("Read the transcript" in html) == (slug == "word-to-pdf"), slug
         de = c.get(f"/tools/{slug}", headers={"CF-IPCountry": "DE"}).data.decode()
         assert f'href="https://www.youtube.com/watch?v={vid}"' in de and "data-yt=" not in de, slug
     # Shorts keep the /shorts/ link
@@ -518,10 +523,13 @@ def test_guides_r10_structure_and_dates():
         art = [json.loads(b) for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
                if '"Article"' in b][0]
         # Release 11 (items 10, 37): every guide changed; dateModified carries the time and +05:00.
-        assert art["dateModified"] == config.R11_DATETIME, slug
+        # Release 11.1: four guides changed again and carry the R11.1 date-time.
+        _r111 = slug in config.R11_1_CHANGED_GUIDES
+        assert art["dateModified"] == (config.R11_1_DATETIME if _r111 else config.R11_DATETIME), slug
+        _d = config.R11_1_DATE if _r111 else config.R11_DATE
         if g["published"] != g["updated"]:      # a new guide shows only its Published date
-            assert f'Updated <time datetime="{config.R11_DATE}"' in main, slug
-        assert f"/guides/{slug}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, slug
+            assert f'Updated <time datetime="{_d}"' in main, slug
+        assert f"/guides/{slug}</loc><lastmod>{_d}</lastmod>" in sm, slug
         assert "[[" not in main, slug
     assert f"/guides</loc><lastmod>{config.R11_DATE}</lastmod>" in sm      # R11: the iPhone guide joined the list
 
@@ -572,7 +580,8 @@ def test_part6_hub_pages():
         html = c.get(path).data.decode()
         main = re.search(r"<main\b.*?</main>", html, re.S).group(0)
         # Release 11: home, /tools, /guides and /about changed; /contact and /link-to-us did not.
-        d, dt = ((config.R11_DATE, config.R11_DATE_TEXT) if path in ("/", "/tools", "/guides", "/about")
+        d, dt = ((config.R11_DATE, config.R11_DATE_TEXT) if path in ("/tools", "/guides", "/about")
+                 else (config.R11_1_DATE, config.R11_1_DATE_TEXT) if path == "/"     # R11.1 item 9
                  else (config.RELEASE10_DATE, config.R10_DATE_TEXT))
         assert f'{kind} <time datetime="{d}">{dt}</time> by <a href="/about#shahid-iqbal">Shahid Iqbal</a>' in main, path
         assert f"<loc>{config.SITE_URL}{path if path != '/' else '/'}</loc><lastmod>{d}</lastmod>" in sm, path

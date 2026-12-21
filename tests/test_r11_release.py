@@ -62,8 +62,11 @@ def test_sitemap_61_urls_and_dates_move_only_on_changed_pages():
     lm = dict(re.findall(r"<loc>(.*?)</loc><lastmod>(.*?)</lastmod>", SITEMAP))
     for path in ["/", "/about", "/terms", "/guides", "/tools", "/how-we-test"] + \
             [f"/tools/{t['slug']}" for t in config.TOOLS] + [f"/guides/{g['slug']}" for g in config.GUIDES]:
-        assert lm[SITE + path] == config.R11_DATE, path
-    assert lm[SITE + "/privacy"] == config.RELEASE10_5_DATE
+        # Release 11.1: home, Word to PDF and four guides changed again.
+        _r111 = (path in ("/", "/tools/word-to-pdf") or
+                 path.replace("/guides/", "") in config.R11_1_CHANGED_GUIDES)
+        assert lm[SITE + path] == (config.R11_1_DATE if _r111 else config.R11_DATE), path
+    assert lm[SITE + "/privacy"] == config.R11_1_PRIVACY_DATE   # R11.1 item 11
     for path in ("/contact", "/link-to-us"):
         assert lm[SITE + path] == config.RELEASE10_DATE, path
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\+05:00", config.R11_DATETIME)
@@ -72,7 +75,8 @@ def test_sitemap_61_urls_and_dates_move_only_on_changed_pages():
 def test_article_dates_iso_with_offset():
     for g in config.GUIDES:
         art = _jsonld(_get(f"/guides/{g['slug']}"), "Article")[0]
-        assert art["dateModified"] == config.R11_DATETIME, g["slug"]
+        assert art["dateModified"] == (config.R11_1_DATETIME if g["slug"] in config.R11_1_CHANGED_GUIDES
+                                       else config.R11_DATETIME), g["slug"]
         if g["slug"] == config.R11_IPHONE_GUIDE_SLUG:
             assert art["datePublished"] == config.R11_DATETIME
         else:
@@ -277,7 +281,7 @@ def test_one_screenshot_per_guide_and_how_we_test():
         shot = config.R11_GUIDE_SHOTS[g["slug"]]
         main = _main(_get(f"/guides/{g['slug']}"))
         m = re.search(r'<figure class="guide-shot">\s*<img src="([^"]+)" alt="([^"]+)" width="(\d+)" height="(\d+)" '
-                      r'loading="lazy" decoding="async">', main)
+                      r'decoding="async">', main)        # R11.1 item 2: the first image is not lazy
         assert m, g["slug"]
         assert main.index('<figure class="guide-shot">') > main.index("<h2>"), g["slug"]       # never the first element
         p = os.path.join(ROOT, "static", "img", "guides", shot["file"])
@@ -288,7 +292,8 @@ def test_one_screenshot_per_guide_and_how_we_test():
         art = _jsonld(_get(f"/guides/{g['slug']}"), "Article")[0]
         assert shot["file"] in art["image"][0]
     hw = _get("/how-we-test")
-    assert config.R11_HOW_WE_TEST_SHOT["file"] in hw and 'loading="lazy"' in hw
+    # R11.1 item 2: the how-we-test screenshot is no longer lazy-loaded.
+    assert config.R11_HOW_WE_TEST_SHOT["file"] in hw and 'loading="lazy"' not in hw
 
 
 # ---- Item 36: HEIC Photo Library ---------------------------------------------------------

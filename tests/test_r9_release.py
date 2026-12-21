@@ -50,7 +50,8 @@ def test_tool_pages_show_device_steps_and_fixes():
             assert label.startswith(t["name"] + " on "), (slug, label)
         assert f"<h2>{t['troubleshooting']['heading']}</h2>" in html, slug
         assert len(t["troubleshooting"]["fixes"]) >= 4, slug
-        assert f"/tools/{slug}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, slug   # R11 item 11
+        _d = config.R11_1_DATE if slug == "word-to-pdf" else config.R11_DATE   # R11.1
+        assert f"/tools/{slug}</loc><lastmod>{_d}</lastmod>" in sm, slug   # R11 item 11
 
 
 def _upd(slug):
@@ -92,7 +93,8 @@ def test_guides_have_how_to_sections():
         assert not _banned(text), (slug, _banned(text))
         html = _get(f"/guides/{slug}")
         assert f"<h2>{sec['heading']}</h2>" in html, slug
-        assert f'Updated <time datetime="{config.R11_DATE}"' in html, slug   # R11: every guide has a screenshot
+        _d = config.R11_1_DATE if slug in config.R11_1_CHANGED_GUIDES else config.R11_DATE   # R11.1
+        assert f'Updated <time datetime="{_d}"' in html, slug   # R11: every guide has a screenshot
         assert "[[" not in _visible(html), slug                  # tool links rendered
 
 
@@ -115,7 +117,8 @@ def test_priority_page_numbers_match_published_results():
     f = lambda s: " ".join(p + " " + x for p, x in config.TOOLS_BY_SLUG[s]["troubleshooting"]["fixes"]) + \
         " ".join(a for _, a in config.TOOLS_BY_SLUG[s]["faq"])
     assert "41 paragraphs" in f("pdf-to-word") and "37 KB" in f("pdf-to-word")
-    assert "892 words" in f("word-to-pdf") and "5,510 KB" in f("word-to-pdf") and "544 KB" in f("word-to-pdf")
+    # R11.1 item 3: the FAQ now quotes the page's own 26 Nov test table.
+    assert "1,052 words" in f("word-to-pdf") and "5,510 KB" in f("word-to-pdf") and "544 KB" in f("word-to-pdf")
     assert "24,230 KB" in f("jpg-to-pdf") and "134 KB" in f("jpg-to-pdf") and "5,456 KB" in f("jpg-to-pdf")
     assert "column A" in f("pdf-to-excel") and "all 5 columns" in f("pdf-to-excel")
     assert "3.6 pt" in f("excel-to-pdf") and "9.3 pt" in f("excel-to-pdf") and "24 formulas" in f("excel-to-pdf")
@@ -131,7 +134,8 @@ def test_limits_row_on_every_tool_page():
         assert t.get("limits"), t["slug"]
         assert '<th scope="row">Limits</th>' in html, t["slug"]
         assert not _banned(t["limits"]), t["slug"]
-        assert f"/tools/{t['slug']}</loc><lastmod>{config.R11_DATE}</lastmod>" in sm, t["slug"]   # R11 item 11
+        _d = config.R11_1_DATE if t["slug"] == "word-to-pdf" else config.R11_DATE   # R11.1 items 3, 6, 7
+        assert f"/tools/{t['slug']}</loc><lastmod>{_d}</lastmod>" in sm, t["slug"]   # R11 item 11
     lim = config.R9_TOOL_LIMITS
     assert "20 images" in lim["heic-to-jpg"] and "65 megapixels" in lim["png-to-jpg"]
     assert "50 pages" in lim["pdf-to-jpg"] and "50 pages" in lim["pdf-to-ppt"]

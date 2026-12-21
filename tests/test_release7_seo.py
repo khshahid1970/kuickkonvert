@@ -294,8 +294,9 @@ def test_video_transcripts(pages):
     with_t = {k for k, v in config.VIDEOS.items() if v.get("transcript")}
     # 12 Nov 2026: all 23 professional videos (8 re-uploaded after correction).
     # R10 F10-52: the 6 C2 how-to videos have no vetted transcript yet, so none is shown.
-    assert len(with_t) == 23 - len(config._R10_C2)
-    assert not with_t & set(config._R10_C2)
+    # R11.1 item 6: Word to PDF's C2 video shows its own uploaded English captions.
+    assert len(with_t) == 23 - len(config._R10_C2) + 1
+    assert with_t & set(config._R10_C2) == {"word-to-pdf"}
     for slug in with_t:
         if slug == "home":
             continue  # R10 F10-16: the home page now shows the "all-tools" video
@@ -381,7 +382,8 @@ def test_privacy_notice_matches_code(pages):
     assert ("Google Consent Mode v2 advertising consent parameters are set to" in p) == _a.PRIVACY_CONSENT_MODE_DISCLOSURE
     # the two GPC sentences approved in the final legal opinion
     assert "If your browser sends a Global Privacy Control signal, the Google Ads tag is not activated" in p
-    assert "If your browser sends a Global Privacy Control signal, the badge image is not loaded." in p
+    # R11.1 item 11 (approved wording): the badge sentence is gone with the badge.
+    assert "badge image" not in p and "LaunchNest" not in p
     assert "advertising code may be loaded" not in p
     # every territory code in the code is named in the notice
     names = {"GI": "Gibraltar", "JE": "Jersey", "GG": "Guernsey", "IM": "Isle of Man", "RE": "Réunion",

@@ -7090,3 +7090,174 @@ for _slug, (_h2, _qs) in P4_FAQ.items():
         _g["sections"].insert(_at[0], _faq)
     else:
         _g["sections"].append(_faq)
+
+
+# =============================================================================
+# Release 11.1 (fix release, built 21 Dec 2026 from main 482bc85). Scope approved
+# by Shahid on 21 Dec 2026 (project notes claude/r11-1-candidate-list-21122026.md,
+# claude/seo-audit-r11-1-final-check-21122026.md,
+# claude/launchnest-nofollow-decision-21122026.md). Items:
+#   1 Article schema on /how-we-test (templates; schema only, no date moves)
+#   2 First content image not lazy on the guides, /how-we-test, /about (templates)
+#   3 Word to PDF FAQ figures match its own test table
+#   4 Two links to the iPhone guide (HEIC guide body; layout guide link block)
+#   5 Common questions on the photos guide (real People also ask, 21 Dec 2026)
+#   6 Word to PDF video transcript (the video's own English captions)
+#   7 iPhone save hint on Word to PDF
+#   8 "read instantly" -> "read at a glance" (watermark guide)
+#   9 Home test table: "a HEIC photo" (the test files were made on a computer)
+#  10 /apple-touch-icon.png and -precomposed.png at the site root (app.py)
+#  11 LaunchNest footer badge removed; Privacy Notice section 10 + GPC
+#     paragraph (wording approved by Shahid, 21 Dec 2026)
+#
+# Date rule (unchanged): a page's visible date, Article dateModified and sitemap
+# <lastmod> move only when the page's own content changes.
+# >>> OWNER: before committing, set R11_1_DATE to the real deploy day and
+# >>> R11_1_TIME to the deploy time (Pakistan time, 24-hour HH:MM). <<<
+# =============================================================================
+R11_1_DATE = "2026-12-21"
+R11_1_TIME = "20:15"
+R11_1_DATETIME = f"{R11_1_DATE}T{R11_1_TIME}:00+05:00"
+R11_1_DATE_TEXT = (f"{int(R11_1_DATE[8:10])} {_MONTHS[int(R11_1_DATE[5:7]) - 1]} {R11_1_DATE[:4]}")
+
+
+def _r111_replace_in_guide(slug, old, new):
+    """Replace one exact phrase in a guide's dek/paragraphs/steps; it must occur once."""
+    g = GUIDES_BY_SLUG[slug]
+    hits = 0
+    if old in g.get("dek", ""):
+        g["dek"] = g["dek"].replace(old, new); hits += 1
+    for s in g["sections"]:
+        for key in ("paragraphs", "steps"):
+            items = s.get(key)
+            if not items:
+                continue
+            new_items = []
+            for p in items:
+                if old in p:
+                    hits += 1
+                    p = p.replace(old, new)
+                new_items.append(p)
+            s[key] = new_items
+        for sub in s.get("subsections", []) or []:
+            ps = sub.get("paragraphs", [])
+            if any(old in p for p in ps):
+                hits += sum(old in p for p in ps)
+                sub["paragraphs"] = [p.replace(old, new) for p in ps]
+    assert hits == 1, (slug, old, hits)
+
+
+def _r111_touch_guide(slug):
+    g = GUIDES_BY_SLUG[slug]
+    g["updated"] = R11_1_DATE
+    g["date_modified_iso"] = R11_1_DATETIME
+
+
+R11_1_CHANGED_GUIDES = []
+
+# ---- Item 3: Word to PDF FAQ = the page's own test table (26 Nov 2026 tests) --
+_w2p = TOOLS_BY_SLUG["word-to-pdf"]
+_old_q = "Does it work the same for .doc and .docx files?"
+_faq = [list(x) for x in _w2p["faq"]]
+_hit = [x for x in _faq if x[0] == _old_q]
+assert len(_hit) == 1 and "892 words" in _hit[0][1], _hit
+_hit[0][1] = ("Yes. In our tests on 26 November 2026, a 3-page Word document of 36.1 KB (.docx) became "
+              "a 41.2 KB PDF, and the same document saved as the older .doc (33.5 KB) also gave a 3-page "
+              "PDF, with all 1,052 words as selectable text.")
+_w2p["faq"] = [tuple(x) for x in _faq]
+_t10 = [t for t in _w2p["r10_tests"]]
+assert ("3-page document, .docx, 36.1 KB", "41.2 KB PDF") == _t10[0][:2], _t10[0]
+assert _t10[1][0] == "The same document saved as .doc, 33.5 KB" and "1,052 words" in _t10[1][1], _t10[1]
+
+# ---- Item 7: iPhone save hint on Word to PDF (Shahid's iPhone test, 15 Dec 2026) --
+_ds = _w2p["device_steps"]
+_dev = [list(d) for d in _ds["devices"]]
+_ip = [d for d in _dev if d[0] == "Word to PDF on iPhone or iPad"]
+assert len(_ip) == 1, _dev
+_old_ip = "Word documents saved on an iPhone usually sit in the Files app. Open the finished PDF to check that headings and pictures are where they were in Word."
+assert list(_ip[0][1]) == [_old_ip], _ip
+# One step per device (R11 P2 rule), so the hint goes inside the existing step.
+_ip[0][1] = [
+    "Word documents saved on an iPhone usually sit in the Files app. In our iPhone test (15 December 2026), "
+    "Safari opened the converted PDF in a new tab: to keep it, tap Share, then View More, then Save to Files. "
+    "Open the finished PDF to check that headings and pictures are where they were in Word."]
+_ds["devices"] = [tuple(d) for d in _dev]
+
+# ---- Item 6: Word to PDF video transcript -----------------------------------
+# The video (YouTube 2m90s9eFxRE, "How to Save a Word Document as a PDF (With or
+# Without Word)", 45 s) has an uploaded English caption track; this is its full
+# text, read 21 Dec 2026. It matches the voice-over word for word.
+assert VIDEOS["word-to-pdf"]["id"] == "2m90s9eFxRE", VIDEOS["word-to-pdf"]
+R11_1_W2P_TRANSCRIPT = (
+    "Need to send a Word document as a PDF? Here are two ways. If you have Word on your computer, "
+    "click File, then Save As, and choose PDF as the file type. No Word, or on your phone? Go to "
+    "kuickkonvert.com and open Word to PDF. Choose your DOC or DOCX file and press Convert. Your PDF "
+    "goes to your downloads folder. It’s free with no sign-up and no watermark. One tip: if your "
+    "document uses an uncommon font, the text can rewrap. Common fonts like Calibri, Arial, and Times "
+    "New Roman keep the same line breaks. Your file is deleted automatically after conversion. Like and "
+    "subscribe for more file tips.")
+VIDEOS["word-to-pdf"]["transcript"] = R11_1_W2P_TRANSCRIPT
+VIDEO_TRANSCRIPTS["word-to-pdf"] = R11_1_W2P_TRANSCRIPT
+
+_w2p["lastmod"] = R11_1_DATE        # items 3, 6, 7: the page's own content changed
+
+# ---- Item 9: home test table (the HEIC test photo was made on a computer) ------
+_h = [i for i, row in enumerate(HOME_LIVE_TESTS) if row[0] == "heic-to-jpg"]
+assert len(_h) == 1 and HOME_LIVE_TESTS[_h[0]][1] == "an iPhone photo in HEIC, 2,774.9 KB"
+HOME_LIVE_TESTS[_h[0]] = ("heic-to-jpg", "a HEIC photo, 2,774.9 KB", HOME_LIVE_TESTS[_h[0]][2])
+HOME_LASTMOD = R11_1_DATE
+
+# ---- Item 8: watermark guide wording ------------------------------------------
+_r111_replace_in_guide("watermark-pdf-what-it-protects",
+                       "SAMPLE, or COPY - NOT VALID read instantly.",
+                       "SAMPLE, or COPY - NOT VALID read at a glance.")
+R11_1_CHANGED_GUIDES.append("watermark-pdf-what-it-protects")
+
+# ---- Item 4: links to the iPhone guide -----------------------------------------
+# (a) HEIC guide (not Copilot-cited): one sentence in its iPhone upload section.
+_gh = GUIDES_BY_SLUG["what-is-a-heic-file"]
+_sec = [s for s in _gh["sections"] if s["heading"] == "How do you upload a HEIC photo from an iPhone?"]
+assert len(_sec) == 1, [s["heading"] for s in _gh["sections"]]
+_sec[0]["paragraphs"] = list(_sec[0]["paragraphs"]) + [
+    f"For a Word document rather than a photo, our guide shows how to "
+    f"[[guide:{R11_IPHONE_GUIDE_SLUG}|convert a Word document to PDF on an iPhone]]."]
+R11_1_CHANGED_GUIDES.append("what-is-a-heic-file")
+# (b) Layout guide (Copilot-cited: body untouched) - its Related guides block only.
+assert R11_IPHONE_GUIDE_SLUG not in RELATED_GUIDES["why-pdf-layout-shifts"]
+RELATED_GUIDES["why-pdf-layout-shifts"] = list(RELATED_GUIDES["why-pdf-layout-shifts"]) + [R11_IPHONE_GUIDE_SLUG]
+R11_1_CHANGED_GUIDES.append("why-pdf-layout-shifts")
+
+# ---- Item 5: common questions on the photos guide --------------------------
+# Google "People also ask" read 21 Dec 2026 (google.com, gl=us, hl=en) for
+# "how to combine photos into one pdf under size limit": "How do I reduce the
+# size of photos in a PDF?" and "How do I merge a lot of photos into one PDF?".
+# Answers use only figures already on the page or on the JPG to PDF page.
+_gp = GUIDES_BY_SLUG["photos-to-one-pdf-jpg-to-pdf-tips"]
+_P5 = ("Photos into one PDF: common questions", [
+    ("How do I reduce the size of photos in a PDF?",
+     "Resize the photos before you make the PDF. Compressing the finished PDF may not help: our two-photo "
+     "PDF of 5,456 KB stayed the same size at all three levels, while the same two photos resized to "
+     "1600 x 1200 pixels made a PDF of 720 KB."),
+    ("How do I merge a lot of photos into one PDF?",
+     "Add them all to our [[jpg-to-pdf|JPG to PDF converter]]: it has no fixed limit on the number of "
+     "photos, but together they must stay under 50 MB, and the PDF comes out about as big as the photos "
+     "added together. For many phone photos, resize them first so they fit."),
+])
+_heads = {s["heading"] for s in _gp["sections"]}
+assert _P5[0] not in _heads and not any(q in _heads for q, _a in _P5[1])
+_gp["sections"] = list(_gp["sections"]) + [
+    {"heading": _P5[0], "paragraphs": [], "faq_block": True,
+     "subsections": [{"heading": q, "paragraphs": [a]} for q, a in _P5[1]]}]
+P4_FAQ["photos-to-one-pdf-jpg-to-pdf-tips"] = _P5
+P4_NO_FAQ = P4_NO_FAQ - {"photos-to-one-pdf-jpg-to-pdf-tips"}
+R11_1_CHANGED_GUIDES.append("photos-to-one-pdf-jpg-to-pdf-tips")
+
+for _s in R11_1_CHANGED_GUIDES:
+    _r111_touch_guide(_s)
+
+# ---- Item 11: LaunchNest badge removed; Privacy Notice changes ----------------
+# The footer badge, its loader and launchnest.io in the CSP are gone (templates,
+# app.py). Privacy Notice: section 10 and the GPC paragraph (approved wording).
+R11_1_PRIVACY_DATE = R11_1_DATE
+PRIVACY_UPDATED_TEXT = R11_1_DATE_TEXT
+STATIC_LASTMOD["privacy"] = R11_1_PRIVACY_DATE

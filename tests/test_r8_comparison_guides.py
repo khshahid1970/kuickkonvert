@@ -59,7 +59,8 @@ def test_r8_dek_answers_and_dates():
     for slug, lead in config._R8_DEK_ANSWERS.items():
         html = _get(f"/guides/{slug}")
         assert lead.strip().split(":")[0] in html, slug
-        assert f'Updated <time datetime="{config.R11_DATE}"' in html, slug   # R11: every guide has a screenshot
+        _d = config.R11_1_DATE if slug in config.R11_1_CHANGED_GUIDES else config.R11_DATE   # R11.1
+        assert f'Updated <time datetime="{_d}"' in html, slug   # R11: every guide has a screenshot
     # The six guides Microsoft Copilot cites keep their text and dates.
     for slug in ("docx-vs-doc", "jpg-vs-png", "why-pdf-layout-shifts",
                  "pdf-to-excel-table-conversion-results", "ppt-vs-pptx", "pdf-compression-levels-explained"):

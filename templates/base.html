@@ -42,7 +42,7 @@
        nonce) then reads the visitor's stored choice, sends
        gtag('consent','update',...) with all four values, and only then
        gtag('js')/gtag('config') and the tag itself. It also runs the banner,
-       "Cookie settings" and the LaunchNest badge. Settings: the "Consent"
+       "Cookie settings". Settings: the "Consent"
        block in config.py. #}{#- Release 10 (R-2): official site only, see official_site() in config.py. -#}{% if official_site %}{% if consent_required %}
 <script nonce="{{ csp_nonce }}">
   window.dataLayer = window.dataLayer || [];
@@ -113,12 +113,6 @@
         'ad_personalization': ad, 'analytics_storage': 'granted'
       });
     }
-    function loadBadge() {
-      var el = document.getElementById('launchnest-badge');
-      if (el && el.dataset && el.dataset.src && !el.getAttribute('src')) {
-        el.setAttribute('src', el.dataset.src);
-      }
-    }
     function hideBanner() {
       var b = document.getElementById('consent-banner');
       if (b) b.hidden = true;
@@ -127,18 +121,16 @@
     try { stored = localStorage.getItem('kk_consent'); } catch (e) {}
     // Exposed for the banner buttons (wired at the end of <body>).
     window.__kkConsent = {
-      accept: function () { try { localStorage.setItem('kk_consent', 'granted'); } catch (e) {} grantConsent(); loadGoogleTag(); loadBadge(); hideBanner(); },
+      accept: function () { try { localStorage.setItem('kk_consent', 'granted'); } catch (e) {} grantConsent(); loadGoogleTag(); hideBanner(); },
       reject: function () { try { localStorage.setItem('kk_consent', 'denied'); } catch (e) {} loadGoogleTag(); hideBanner(); }
     };
     if (!CONSENT_REQUIRED) {
-      // Outside the EEA/UK/CH: granted by default -- lazy-load the tag + badge as before
-      // (the badge is in the Advertising category, so not with GPC).
+      // Outside the EEA/UK/CH: granted by default -- lazy-load the tag as before.
       registerLazyLoad();
-      if (!KK_GPC) document.addEventListener('DOMContentLoaded', loadBadge);
     } else if (stored === 'granted') {
-      grantConsent(); registerLazyLoad(); loadBadge();
+      grantConsent(); registerLazyLoad();
     } else if (stored === 'denied') {
-      registerLazyLoad();  // cookieless Consent Mode pings only; no badge
+      registerLazyLoad();  // cookieless Consent Mode pings only
     }
     // else (consent required, no stored choice): wait for the banner; load nothing.
   })();
@@ -308,7 +300,7 @@
         <div>
           <label for="consent-advertising" class="consent-option-label">Advertising</label>
           <p id="consent-gpc-note" class="consent-option-desc consent-gpc-note" hidden>Turned off because your browser sends a Global Privacy Control (GPC) signal.</p>
-          <p id="consent-advertising-desc" class="consent-option-desc">Google Ads helps us measure whether visits from our ads lead to conversions and, where enabled and permitted, support remarketing and personalised advertising. When enabled, it may use advertising cookies.{% if consent_cfg.badge == 'advertising' %} Also shows the LaunchNest badge, an image loaded from launchnest.io.{% endif %}</p>
+          <p id="consent-advertising-desc" class="consent-option-desc">Google Ads helps us measure whether visits from our ads lead to conversions and, where enabled and permitted, support remarketing and personalised advertising. When enabled, it may use advertising cookies.</p>
         </div>
       </div>
     </fieldset>
@@ -395,28 +387,8 @@
           <a href="https://peerlist.io/kuickkonvert/project/kuickkonvert" target="_blank" rel="noopener">Peerlist</a> &middot;
           <a href="https://www.nxgntools.com/tools/kuickkonvert" target="_blank" rel="noopener">NxGn Tools</a>
         </p>
-        {# LaunchNest badge: required for the free LaunchNest listing. Keep the
-             link exactly as LaunchNest's embed code (no rel="nofollow") or
-             their verification fails. launchnest.io is allowed in img-src in
-             app.py's Content-Security-Policy so the image isn't blocked. #}
-        {#- Consent regions (11 Oct 2026): LAUNCHNEST_CONSENT_REGIONS in config.py.
-             "text_link" = a plain text link, same href/attributes, and no
-             request to launchnest.io at all; "advertising" = the image, whose
-             data-src consent.js turns into src only with Advertising consent.
-             The "-" whitespace control keeps everyone else's HTML unchanged. #}
-        <p class="footer-badges">
-          {#- 12 Nov 2026 (adviser review): with GPC the badge (Advertising category)
-              is not loaded: Sec-GPC -> text link; outside consent regions the
-              image uses data-src and the inline script sets src only without
-              navigator.globalPrivacyControl. #}
-          {%- if (consent_required and consent_cfg.badge == 'text_link') or gpc or not official_site %}
-          <a href="https://launchnest.io/p/kuick-konvert" target="_blank">Listed on LaunchNest</a>
-          {%- else %}
-          <a href="https://launchnest.io/p/kuick-konvert" target="_blank">
-            <img id="launchnest-badge" data-src="https://launchnest.io/badge/kuick-konvert.svg?variant=listed&theme=light" alt="KuickKonvert on LaunchNest" width="220" height="56" loading="lazy" />
-          </a>
-          {%- endif %}
-        </p>
+        {#- Release 11.1, item 11 (Shahid, 21 Dec 2026): the LaunchNest badge was removed;
+             nothing is loaded from listing sites (Privacy Notice section 10). -#}
       </div>
       <div class="footer-col">
         <h3>Tools</h3>
