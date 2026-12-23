@@ -379,8 +379,10 @@ def watermark_pdf(input_path: str, out_path: str, text: str) -> str:
         key = (round(w), round(h))
         if key not in overlay_cache:
             overlay_cache[key] = make_overlay(w, h)
-        page.merge_page(overlay_cache[key])
-        writer.add_page(page)
+        # pypdf 7 (Dec 2026 security hotfix): content can only be merged into a
+        # page that already belongs to the writer, so add the page first and
+        # stamp the writer's copy. Same result as before; also works on pypdf 6.
+        writer.add_page(page).merge_page(overlay_cache[key])
 
     with open(out_path, "wb") as f:
         writer.write(f)
